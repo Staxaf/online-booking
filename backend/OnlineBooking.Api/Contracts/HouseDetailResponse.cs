@@ -7,7 +7,8 @@ namespace OnlineBooking.Api.Contracts;
 public sealed record OwnerPublicInfo(int Id, string Name);
 
 /// <summary>
-/// Detailed representation of a house as shown on its public page.
+/// Detailed representation of a house as shown on its public page, with the cover URL of the
+/// primary image (null when the house has no images).
 /// </summary>
 public sealed record HouseDetailResponse(
     int Id,
@@ -17,6 +18,7 @@ public sealed record HouseDetailResponse(
     int Capacity,
     decimal BasePrice,
     string Currency,
+    string? PrimaryImageUrl,
     OwnerPublicInfo Owner,
     DateTime CreatedAt,
     DateTime UpdatedAt);

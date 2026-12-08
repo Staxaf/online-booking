@@ -74,7 +74,8 @@ public class HousesController : ControllerBase
         _db.Houses.Add(house);
         await _db.SaveChangesAsync();
 
-        return StatusCode(StatusCodes.Status201Created, ToResponse(house));
+        // A freshly created house has no images yet, hence no cover URL.
+        return StatusCode(StatusCodes.Status201Created, ToResponse(house, primaryImageUrl: null));
     }
 
     /// <summary>
@@ -146,7 +147,7 @@ public class HousesController : ControllerBase
         house.UpdatedAt = DateTime.UtcNow;
 
         await _db.SaveChangesAsync();
-        return Ok(ToResponse(house));
+        return Ok(ToResponse(house, await GetPrimaryImageUrlAsync(house.Id)));
     }
 
     /// <summary>
@@ -219,7 +220,10 @@ public class HousesController : ControllerBase
             .Take(pageSize)
             .ToListAsync();
 
-        var items = houses.Select(ToResponse).ToList();
+        // One extra query covers every house of the page instead of a query per house.
+        var primaryUrls = await GetPrimaryImageUrlsAsync(houses.Select(house => house.Id).ToList());
+
+        var items = houses.Select(house => ToResponse(house, primaryUrls.GetValueOrDefault(house.Id))).ToList();
         return Ok(new PagedResponse<HouseResponse>(items, page, pageSize, totalItems, totalPages));
     }
 
@@ -253,6 +257,7 @@ public class HousesController : ControllerBase
             house.Capacity,
             house.BasePrice,
             house.Currency,
+            await GetPrimaryImageUrlAsync(house.Id),
             new OwnerPublicInfo(house.Owner.Id, house.Owner.Name),
             house.CreatedAt,
             house.UpdatedAt));
@@ -281,14 +286,35 @@ public class HousesController : ControllerBase
             .ThenByDescending(house => house.Id)
             .ToListAsync();
 
-        return Ok(houses.Select(ToResponse).ToList());
+        var primaryUrls = await GetPrimaryImageUrlsAsync(houses.Select(house => house.Id).ToList());
+
+        return Ok(houses.Select(house => ToResponse(house, primaryUrls.GetValueOrDefault(house.Id))).ToList());
     }
 
     /// <summary>Upper-cases a currency code, or returns null for null/empty input.</summary>
     internal static string? NormalizeCurrency(string? currency) =>
         string.IsNullOrWhiteSpace(currency) ? null : currency.Trim().ToUpperInvariant();
 
-    internal static HouseResponse ToResponse(House house) =>
+    internal static HouseResponse ToResponse(House house, string? primaryImageUrl) =>
         new(house.Id, house.Name, house.Description, house.Location, house.Capacity,
-            house.BasePrice, house.Currency, house.OwnerId, house.CreatedAt, house.UpdatedAt);
+            house.BasePrice, house.Currency, primaryImageUrl, house.OwnerId, house.CreatedAt, house.UpdatedAt);
+
+    /// <summary>
+    /// Returns the URL of the primary (cover) image of a house, or null when the house has
+    /// no primary image.
+    /// </summary>
+    private async Task<string?> GetPrimaryImageUrlAsync(int houseId) =>
+        await _db.HouseImages
+            .Where(image => image.HouseId == houseId && image.IsPrimary)
+            .Select(image => image.Url)
+            .FirstOrDefaultAsync();
+
+    /// <summary>
+    /// Returns the URLs of the primary images of many houses in a single query,
+    /// keyed by house id; houses without a primary image are absent from the map.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<int, string>> GetPrimaryImageUrlsAsync(IReadOnlyCollection<int> houseIds) =>
+        await _db.HouseImages
+            .Where(image => image.IsPrimary && houseIds.Contains(image.HouseId))
+            .ToDictionaryAsync(image => image.HouseId, image => image.Url);
 }
