@@ -19,6 +19,9 @@ public class AppDbContext : DbContext
     /// <summary>Houses offered for booking.</summary>
     public DbSet<House> Houses => Set<House>();
 
+    /// <summary>Special prices overriding the base price on specific dates.</summary>
+    public DbSet<SpecialPrice> SpecialPrices => Set<SpecialPrice>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -57,6 +60,24 @@ public class AppDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(house => house.OwnerId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<SpecialPrice>(entity =>
+        {
+            entity.Property(specialPrice => specialPrice.StartDate);
+            entity.Property(specialPrice => specialPrice.EndDate);
+            entity.Property(specialPrice => specialPrice.Price).HasPrecision(18, 2);
+            entity.Property(specialPrice => specialPrice.CreatedAt);
+            entity.Property(specialPrice => specialPrice.UpdatedAt);
+
+            // Special prices are removed together with their house.
+            entity.HasOne(specialPrice => specialPrice.House)
+                .WithMany()
+                .HasForeignKey(specialPrice => specialPrice.HouseId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(specialPrice => new { specialPrice.HouseId, specialPrice.StartDate, specialPrice.EndDate })
+                .HasDatabaseName("IX_SpecialPrices_House_Range");
         });
     }
 }

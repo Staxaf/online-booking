@@ -106,6 +106,39 @@ namespace OnlineBooking.Api.Migrations
                     b.ToTable("Houses");
                 });
 
+            modelBuilder.Entity("OnlineBooking.Api.Models.SpecialPrice", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("HouseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Price")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HouseId", "StartDate", "EndDate")
+                        .HasDatabaseName("IX_SpecialPrices_House_Range");
+
+                    b.ToTable("SpecialPrices");
+                });
+
             modelBuilder.Entity("OnlineBooking.Api.Models.House", b =>
                 {
                     b.HasOne("OnlineBooking.Api.Models.AppUser", "Owner")
@@ -115,6 +148,17 @@ namespace OnlineBooking.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("OnlineBooking.Api.Models.SpecialPrice", b =>
+                {
+                    b.HasOne("OnlineBooking.Api.Models.House", "House")
+                        .WithMany()
+                        .HasForeignKey("HouseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("House");
                 });
 #pragma warning restore 612, 618
         }
