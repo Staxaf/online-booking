@@ -250,6 +250,32 @@ public class HousesController : ControllerBase
             house.UpdatedAt));
     }
 
+    /// <summary>
+    /// Returns all houses that belong to the authenticated owner. The owner identity comes
+    /// from the authentication token, so only the owner's own properties are returned.
+    /// </summary>
+    /// <returns>The list of the owner's houses (empty when the owner has none).</returns>
+    /// <response code="200">The owner's houses.</response>
+    /// <response code="401">No valid authentication token was provided.</response>
+    /// <response code="403">The authenticated account is not a house owner.</response>
+    [HttpGet("mine")]
+    [Authorize(Policy = Policies.OwnerOnly)]
+    [ProducesResponseType(typeof(IReadOnlyList<HouseResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<IReadOnlyList<HouseResponse>>> GetMine()
+    {
+        var ownerId = User.GetUserId();
+
+        var houses = await _db.Houses
+            .Where(house => house.OwnerId == ownerId)
+            .OrderByDescending(house => house.CreatedAt)
+            .ThenByDescending(house => house.Id)
+            .ToListAsync();
+
+        return Ok(houses.Select(ToResponse).ToList());
+    }
+
     internal static HouseResponse ToResponse(House house) =>
         new(house.Id, house.Name, house.Description, house.Location, house.Capacity,
             house.BasePrice, house.OwnerId, house.CreatedAt, house.UpdatedAt);
