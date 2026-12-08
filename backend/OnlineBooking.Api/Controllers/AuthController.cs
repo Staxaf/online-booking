@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using OnlineBooking.Api.Auth;
@@ -18,11 +20,13 @@ public class AuthController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly ITokenService _tokenService;
 
-    public AuthController(AppDbContext db, IPasswordHasher passwordHasher)
+    public AuthController(AppDbContext db, IPasswordHasher passwordHasher, ITokenService tokenService)
     {
         _db = db;
         _passwordHasher = passwordHasher;
+        _tokenService = tokenService;
     }
 
     /// <summary>
@@ -78,6 +82,76 @@ public class AuthController : ControllerBase
         await _db.SaveChangesAsync();
 
         return StatusCode(StatusCodes.Status201Created, ToResponse(user));
+    }
+
+    /// <summary>
+    /// Authenticates an existing account. On success a JWT token, its lifetime and the
+    /// authenticated user (including the role) are returned.
+    /// </summary>
+    /// <remarks>
+    /// Sample request:
+    ///
+    ///     POST /api/auth/login
+    ///     {
+    ///       "email": "illia@example.com",
+    ///       "password": "Password123!"
+    ///     }
+    /// </remarks>
+    /// <param name="request">Login payload.</param>
+    /// <returns>Token and user information for valid credentials.</returns>
+    /// <response code="200">Authentication succeeded.</response>
+    /// <response code="400">The payload is invalid.</response>
+    /// <response code="401">The credentials are invalid.</response>
+    [HttpPost("login")]
+    [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<AuthResponse>> Login(LoginRequest request)
+    {
+        var email = request.Email.Trim().ToLowerInvariant();
+        var user = await _db.Users.SingleOrDefaultAsync(existing => existing.Email == email);
+
+        if (user is null || !_passwordHasher.Verify(request.Password, user.PasswordHash))
+        {
+            return Unauthorized(ErrorResponseExtensions.Plain("Invalid email or password."));
+        }
+
+        var token = _tokenService.CreateToken(user);
+        return Ok(new AuthResponse(token, _tokenService.ExpiresInMinutes, ToResponse(user)));
+    }
+
+    /// <summary>
+    /// Returns the account of the authenticated user; used by clients to restore a session
+    /// from a stored token.
+    /// </summary>
+    /// <returns>The authenticated account.</returns>
+    /// <response code="200">The authenticated account.</response>
+    /// <response code="401">No valid authentication token was provided.</response>
+    [Authorize]
+    [HttpGet("me")]
+    [ProducesResponseType(typeof(UserResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<UserResponse>> GetMe()
+    {
+        var userId = GetUserId();
+        if (userId is null)
+        {
+            return Unauthorized(ErrorResponseExtensions.Plain("Invalid authentication token."));
+        }
+
+        var user = await _db.Users.FindAsync(userId.Value);
+        if (user is null)
+        {
+            return Unauthorized(ErrorResponseExtensions.Plain("Invalid authentication token."));
+        }
+
+        return Ok(ToResponse(user));
+    }
+
+    private int? GetUserId()
+    {
+        var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        return int.TryParse(value, out var id) ? id : null;
     }
 
     internal static UserResponse ToResponse(AppUser user) =>

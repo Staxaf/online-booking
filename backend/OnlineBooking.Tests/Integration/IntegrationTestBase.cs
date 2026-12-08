@@ -1,4 +1,6 @@
+using System.Net;
 using System.Net.Http.Json;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using Xunit;
 
@@ -20,6 +22,50 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
     {
         Factory = factory;
         Client = factory.CreateClient();
+    }
+
+    /// <summary>Registers a new account with a unique e-mail address and returns its credentials.</summary>
+    protected static async Task<(string Email, string Password, string Role)> RegisterUserAsync(
+        HttpClient client,
+        string role = "Guest",
+        string password = "Password123!")
+    {
+        var email = $"{Guid.NewGuid():N}@example.com";
+        var response = await client.PostAsJsonAsync("/api/auth/register",
+            new { name = $"Test {role}", email, password, role });
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"Test setup failed while registering a user: {(int)response.StatusCode} {response.ReasonPhrase}");
+        }
+
+        return (email, password, role);
+    }
+
+    /// <summary>Logs in and returns the JWT token (or null when authentication failed).</summary>
+    protected static async Task<string?> LoginAndGetTokenAsync(HttpClient client, string email, string password)
+    {
+        var response = await client.PostAsJsonAsync("/api/auth/login", new { email, password });
+        if (response.StatusCode != HttpStatusCode.OK)
+        {
+            return null;
+        }
+
+        var body = await ReadJsonAsync(response);
+        return body.RootElement.GetProperty("token").GetString();
+    }
+
+    /// <summary>Registers an account, logs in and returns a client with the Bearer token set.</summary>
+    protected static async Task<HttpClient> CreateAuthenticatedClientAsync(
+        CustomWebApplicationFactory factory,
+        string role = "Guest")
+    {
+        var client = factory.CreateClient();
+        var (email, password, _) = await RegisterUserAsync(client, role);
+        var token = await LoginAndGetTokenAsync(client, email, password);
+        Assert.False(string.IsNullOrWhiteSpace(token));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
     }
 
     /// <summary>Sends a JSON POST request and returns the response message.</summary>
