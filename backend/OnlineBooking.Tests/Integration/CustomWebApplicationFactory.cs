@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using OnlineBooking.Api.Data;
 
 namespace OnlineBooking.Tests.Integration;
@@ -19,6 +20,13 @@ public sealed class CustomWebApplicationFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+
+        builder.ConfigureLogging(logging =>
+        {
+            logging.AddFilter(
+                "Microsoft.EntityFrameworkCore.Database.Command",
+                LogLevel.Warning);
+        });
 
         builder.ConfigureServices(services =>
         {

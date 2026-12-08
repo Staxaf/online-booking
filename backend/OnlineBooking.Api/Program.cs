@@ -91,7 +91,9 @@ builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IHouseDeletionGuard, HouseDeletionGuard>();
 builder.Services.AddScoped<IPricingService, PricingService>();
 builder.Services.AddScoped<ICostCalculator, CostCalculator>();
+builder.Services.AddSingleton<IImageStorage, FileSystemImageStorage>();
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
+builder.Services.Configure<UploadsOptions>(builder.Configuration.GetSection(UploadsOptions.SectionName));
 
 // Database: SQLite via EF Core. The default file lives next to the API content root in /data.
 var databasePath = Path.Combine(builder.Environment.ContentRootPath, "data", "onlinebooking.db");
@@ -170,6 +172,15 @@ app.UseSwaggerUI(options =>
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Serve uploaded house images under /uploads.
+var imageStorage = app.Services.GetRequiredService<IImageStorage>();
+Directory.CreateDirectory(imageStorage.RootDirectory);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(imageStorage.RootDirectory),
+    RequestPath = FileSystemImageStorage.PublicRequestPath,
+});
 
 app.MapControllers();
 

@@ -22,6 +22,9 @@ public class AppDbContext : DbContext
     /// <summary>Special prices overriding the base price on specific dates.</summary>
     public DbSet<SpecialPrice> SpecialPrices => Set<SpecialPrice>();
 
+    /// <summary>Photos uploaded for houses.</summary>
+    public DbSet<HouseImage> HouseImages => Set<HouseImage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -78,6 +81,24 @@ public class AppDbContext : DbContext
 
             entity.HasIndex(specialPrice => new { specialPrice.HouseId, specialPrice.StartDate, specialPrice.EndDate })
                 .HasDatabaseName("IX_SpecialPrices_House_Range");
+        });
+
+        modelBuilder.Entity<HouseImage>(entity =>
+        {
+            entity.Property(image => image.FileName).IsRequired().HasMaxLength(255);
+            entity.Property(image => image.StoredName).IsRequired().HasMaxLength(255);
+            entity.Property(image => image.Url).IsRequired().HasMaxLength(512);
+            entity.Property(image => image.IsPrimary);
+            entity.Property(image => image.CreatedAt);
+
+            // Images are removed together with their house.
+            entity.HasOne(image => image.House)
+                .WithMany()
+                .HasForeignKey(image => image.HouseId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(image => new { image.HouseId, image.IsPrimary })
+                .HasDatabaseName("IX_HouseImages_House_Primary");
         });
     }
 }

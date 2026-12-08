@@ -106,6 +106,44 @@ namespace OnlineBooking.Api.Migrations
                     b.ToTable("Houses");
                 });
 
+            modelBuilder.Entity("OnlineBooking.Api.Models.HouseImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("HouseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("StoredName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HouseId", "IsPrimary")
+                        .HasDatabaseName("IX_HouseImages_House_Primary");
+
+                    b.ToTable("HouseImages");
+                });
+
             modelBuilder.Entity("OnlineBooking.Api.Models.SpecialPrice", b =>
                 {
                     b.Property<int>("Id")
@@ -148,6 +186,17 @@ namespace OnlineBooking.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("OnlineBooking.Api.Models.HouseImage", b =>
+                {
+                    b.HasOne("OnlineBooking.Api.Models.House", "House")
+                        .WithMany()
+                        .HasForeignKey("HouseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("House");
                 });
 
             modelBuilder.Entity("OnlineBooking.Api.Models.SpecialPrice", b =>
