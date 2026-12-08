@@ -8,6 +8,7 @@ import Register from './pages/Register.jsx';
 import OwnerHouses from './pages/OwnerHouses.jsx';
 import HouseForm from './pages/HouseForm.jsx';
 import Pricing from './pages/Pricing.jsx';
+import Photos from './pages/Photos.jsx';
 
 export default function App() {
   return (
@@ -48,6 +49,14 @@ export default function App() {
           element={
             <RequireOwner>
               <Pricing />
+            </RequireOwner>
+          }
+        />
+        <Route
+          path="/my-houses/:id/photos"
+          element={
+            <RequireOwner>
+              <Photos />
             </RequireOwner>
           }
         />

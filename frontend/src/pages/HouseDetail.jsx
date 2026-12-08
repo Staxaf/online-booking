@@ -3,12 +3,13 @@ import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 
 // Public house details: everything a guest needs to know before booking —
-// description, location, capacity, the base price and who lists the house.
-// The cover photo (the primary image) heads the page.
+// description, location, capacity, the base price, who lists the house and
+// the photo gallery of the property.
 
 export default function HouseDetail() {
   const { id } = useParams();
   const [house, setHouse] = useState(null);
+  const [images, setImages] = useState([]);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -16,6 +17,8 @@ export default function HouseDetail() {
     setError(null);
     api(`/api/houses/${id}`)
       .then(setHouse)
+      .then(() => api(`/api/houses/${id}/images`))
+      .then(setImages)
       .catch((err) => setError(err.message));
   }, [id]);
 
@@ -78,6 +81,22 @@ export default function HouseDetail() {
           </p>
         </div>
       </div>
+
+      {images.length > 0 && (
+        <div className="card">
+          <h2 className="card-title">Photos ({images.length})</h2>
+          <div className="gallery">
+            {images.map((image) => (
+              <div key={image.id} className="photo-tile">
+                <img src={image.url} alt={image.fileName} />
+                {image.isPrimary && (
+                  <span className="badge primary-photo primary-flag">Cover</span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <Link className="btn secondary" to="/">
         ← Back to the catalog
