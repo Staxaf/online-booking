@@ -17,11 +17,13 @@ public class PricingController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IPricingService _pricing;
+    private readonly ICostCalculator _costCalculator;
 
-    public PricingController(AppDbContext db, IPricingService pricing)
+    public PricingController(AppDbContext db, IPricingService pricing, ICostCalculator costCalculator)
     {
         _db = db;
         _pricing = pricing;
+        _costCalculator = costCalculator;
     }
 
     /// <summary>
@@ -70,5 +72,59 @@ public class PricingController : ControllerBase
         return Ok(new DailyPricesResponse(
             house.Currency,
             days.Select(day => new DailyPriceResponse(day.Date, day.Price, day.IsSpecial)).ToList()));
+    }
+
+    /// <summary>
+    /// Calculates the total cost of a stay: the per-night breakdown, the number of nights and
+    /// the total amount (with the base pre-discount total) in the house currency. Public
+    /// information, so clients can show the total price before creating a booking.
+    /// </summary>
+    /// <param name="houseId">Id of the house.</param>
+    /// <param name="checkIn">Check-in date, format YYYY-MM-DD.</param>
+    /// <param name="checkOut">Check-out date, format YYYY-MM-DD; must be after check-in.</param>
+    /// <returns>The calculated cost of the stay.</returns>
+    /// <response code="200">The total cost with the per-night breakdown.</response>
+    /// <response code="400">The stay period is missing or invalid.</response>
+    /// <response code="404">No house with the given id exists.</response>
+    [HttpGet("cost-preview")]
+    [ProducesResponseType(typeof(CostPreviewResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CostPreviewResponse>> GetCostPreview(int houseId, [FromQuery] DateOnly? checkIn, [FromQuery] DateOnly? checkOut)
+    {
+        var house = await _db.Houses.FindAsync(houseId);
+        if (house is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain("House not found."));
+        }
+
+        if (checkIn is null || checkOut is null)
+        {
+            return BadRequest(ErrorResponseExtensions.Plain(
+                "The checkIn and checkOut query parameters (YYYY-MM-DD) are required."));
+        }
+
+        IReadOnlyList<SpecialPrice> specialPrices = await _db.SpecialPrices
+            .Where(specialPrice => specialPrice.HouseId == houseId)
+            .ToListAsync();
+
+        StayCost cost;
+        try
+        {
+            cost = _costCalculator.Calculate(house, specialPrices, checkIn.Value, checkOut.Value);
+        }
+        catch (ArgumentException error)
+        {
+            return BadRequest(ErrorResponseExtensions.Plain(error.Message));
+        }
+
+        return Ok(new CostPreviewResponse(
+            cost.CheckIn,
+            cost.CheckOut,
+            cost.NightsCount,
+            cost.Breakdown.Select(night => new CostNightResponse(night.Date, night.Price, night.IsSpecial)).ToList(),
+            cost.Total,
+            cost.BaseTotal,
+            cost.Currency));
     }
 }
