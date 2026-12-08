@@ -1,7 +1,8 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout.jsx';
 import RequireOwner from './components/RequireOwner.jsx';
-import Home from './pages/Home.jsx';
+import Catalog from './pages/Catalog.jsx';
+import HouseDetail from './pages/HouseDetail.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
 import OwnerHouses from './pages/OwnerHouses.jsx';
@@ -11,7 +12,8 @@ export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route path="/" element={<Home />} />
+        <Route path="/" element={<Catalog />} />
+        <Route path="/houses/:id" element={<HouseDetail />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
 
