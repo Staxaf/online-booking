@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -148,11 +147,7 @@ public class AuthController : ControllerBase
         return Ok(ToResponse(user));
     }
 
-    private int? GetUserId()
-    {
-        var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        return int.TryParse(value, out var id) ? id : null;
-    }
+    private int? GetUserId() => User.GetUserId();
 
     internal static UserResponse ToResponse(AppUser user) =>
         new(user.Id, user.Name, user.Email, user.Role, user.CreatedAt);
