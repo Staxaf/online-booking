@@ -90,6 +90,7 @@ builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IHouseDeletionGuard, HouseDeletionGuard>();
 builder.Services.AddScoped<IPricingService, PricingService>();
+builder.Services.AddScoped<ICostCalculator, CostCalculator>();
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 
 // Database: SQLite via EF Core. The default file lives next to the API content root in /data.
