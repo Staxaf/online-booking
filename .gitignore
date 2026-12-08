@@ -1,0 +1,35 @@
+# Build artifacts
+[Bb]in/
+[Oo]bj/
+out/
+
+# Visual Studio / IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.DS_Store
+
+# SQLite database files (runtime)
+*.db
+*.db-shm
+*.db-wal
+
+# Runtime data of the API
+backend/OnlineBooking.Api/data/
+backend/OnlineBooking.Api/uploads/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+npm-debug.log*
+yarn-error.log*
+
+# Environment
+.env
+*.local
+
+# Test results
+TestResults/
+*.trx
