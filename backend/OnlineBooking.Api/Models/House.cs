@@ -36,6 +36,10 @@ public class House
     [Range(0.01, 1_000_000)]
     public decimal BasePrice { get; set; }
 
+    /// <summary>Currency of all prices of the house (3-letter code, e.g. USD or EUR).</summary>
+    [Required, StringLength(3, MinimumLength = 3)]
+    public string Currency { get; set; } = "USD";
+
     /// <summary>UTC moment the house was created.</summary>
     public DateTime CreatedAt { get; set; }
 

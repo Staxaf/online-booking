@@ -48,6 +48,7 @@ public class AppDbContext : DbContext
             entity.Property(house => house.Location).IsRequired().HasMaxLength(200);
             entity.Property(house => house.Capacity);
             entity.Property(house => house.BasePrice).HasPrecision(18, 2);
+            entity.Property(house => house.Currency).IsRequired().HasMaxLength(3);
             entity.Property(house => house.CreatedAt);
             entity.Property(house => house.UpdatedAt);
 

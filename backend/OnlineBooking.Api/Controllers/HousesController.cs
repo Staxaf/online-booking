@@ -66,6 +66,7 @@ public class HousesController : ControllerBase
             Location = request.Location.Trim(),
             Capacity = request.Capacity,
             BasePrice = request.BasePrice,
+            Currency = NormalizeCurrency(request.Currency) ?? "USD",
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,
         };
@@ -134,6 +135,12 @@ public class HousesController : ControllerBase
         if (request.BasePrice is not null)
         {
             house.BasePrice = request.BasePrice.Value;
+        }
+
+        var currency = NormalizeCurrency(request.Currency);
+        if (currency is not null)
+        {
+            house.Currency = currency;
         }
 
         house.UpdatedAt = DateTime.UtcNow;
@@ -245,6 +252,7 @@ public class HousesController : ControllerBase
             house.Location,
             house.Capacity,
             house.BasePrice,
+            house.Currency,
             new OwnerPublicInfo(house.Owner.Id, house.Owner.Name),
             house.CreatedAt,
             house.UpdatedAt));
@@ -276,7 +284,11 @@ public class HousesController : ControllerBase
         return Ok(houses.Select(ToResponse).ToList());
     }
 
+    /// <summary>Upper-cases a currency code, or returns null for null/empty input.</summary>
+    internal static string? NormalizeCurrency(string? currency) =>
+        string.IsNullOrWhiteSpace(currency) ? null : currency.Trim().ToUpperInvariant();
+
     internal static HouseResponse ToResponse(House house) =>
         new(house.Id, house.Name, house.Description, house.Location, house.Capacity,
-            house.BasePrice, house.OwnerId, house.CreatedAt, house.UpdatedAt);
+            house.BasePrice, house.Currency, house.OwnerId, house.CreatedAt, house.UpdatedAt);
 }

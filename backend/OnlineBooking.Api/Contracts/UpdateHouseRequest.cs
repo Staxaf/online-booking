@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using OnlineBooking.Api.Validation;
 
 namespace OnlineBooking.Api.Contracts;
 
@@ -25,6 +26,11 @@ public sealed class UpdateHouseRequest
     public int? Capacity { get; set; }
 
     /// <summary>New base price per night, or null to keep the current one.</summary>
+    [PricePrecision]
     [Range(0.01, 1_000_000, ErrorMessage = "Base price must be a positive amount between 0.01 and 1,000,000.")]
     public decimal? BasePrice { get; set; }
+
+    /// <summary>New currency (3-letter code), or null to keep the current one.</summary>
+    [StringLength(3, MinimumLength = 3, ErrorMessage = "Currency must be a 3-letter code.")]
+    public string? Currency { get; set; }
 }

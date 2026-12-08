@@ -16,6 +16,7 @@ public sealed record HouseDetailResponse(
     string Location,
     int Capacity,
     decimal BasePrice,
+    string Currency,
     OwnerPublicInfo Owner,
     DateTime CreatedAt,
     DateTime UpdatedAt);

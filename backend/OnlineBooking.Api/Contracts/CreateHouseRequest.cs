@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using OnlineBooking.Api.Validation;
 
 namespace OnlineBooking.Api.Contracts;
 
@@ -27,8 +28,13 @@ public sealed class CreateHouseRequest
     [Range(1, 50, ErrorMessage = "Capacity must be between 1 and 50 guests.")]
     public int Capacity { get; set; }
 
-    /// <summary>Base price per night; must be a positive amount.</summary>
+    /// <summary>Base price per night; must be a positive amount with at most two decimals.</summary>
     [Required(ErrorMessage = "Base price is required.")]
+    [PricePrecision]
     [Range(0.01, 1_000_000, ErrorMessage = "Base price must be a positive amount between 0.01 and 1,000,000.")]
     public decimal BasePrice { get; set; }
+
+    /// <summary>Currency of the house prices (3-letter code, e.g. USD or EUR). Defaults to USD.</summary>
+    [StringLength(3, MinimumLength = 3, ErrorMessage = "Currency must be a 3-letter code.")]
+    public string? Currency { get; set; }
 }
