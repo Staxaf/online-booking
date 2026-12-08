@@ -72,6 +72,72 @@ public class HousesController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, ToResponse(house));
     }
 
+    /// <summary>
+    /// Updates the details of a house (name, description, location, capacity or base price).
+    /// Only the owner of the house may change it; provided fields are updated and omitted
+    /// fields keep their current values.
+    /// </summary>
+    /// <param name="id">Id of the house to update.</param>
+    /// <param name="request">Fields to update.</param>
+    /// <returns>The updated house.</returns>
+    /// <response code="200">The house was updated.</response>
+    /// <response code="400">The payload is invalid.</response>
+    /// <response code="401">No valid authentication token was provided.</response>
+    /// <response code="403">The house belongs to another owner, or the account is not a house owner.</response>
+    /// <response code="404">No house with the given id exists.</response>
+    [HttpPut("{id:int}")]
+    [Authorize(Policy = Policies.OwnerOnly)]
+    [ProducesResponseType(typeof(HouseResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<HouseResponse>> Update(int id, UpdateHouseRequest request)
+    {
+        var house = await _db.Houses.FindAsync(id);
+        if (house is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain("House not found."));
+        }
+
+        var userId = User.GetUserId();
+        if (house.OwnerId != userId)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden,
+                ErrorResponseExtensions.Plain("Only the owner of the house can update it."));
+        }
+
+        if (request.Name is not null)
+        {
+            house.Name = request.Name.Trim();
+        }
+
+        if (request.Description is not null)
+        {
+            house.Description = request.Description.Trim();
+        }
+
+        if (request.Location is not null)
+        {
+            house.Location = request.Location.Trim();
+        }
+
+        if (request.Capacity is not null)
+        {
+            house.Capacity = request.Capacity.Value;
+        }
+
+        if (request.BasePrice is not null)
+        {
+            house.BasePrice = request.BasePrice.Value;
+        }
+
+        house.UpdatedAt = DateTime.UtcNow;
+
+        await _db.SaveChangesAsync();
+        return Ok(ToResponse(house));
+    }
+
     internal static HouseResponse ToResponse(House house) =>
         new(house.Id, house.Name, house.Description, house.Location, house.Capacity,
             house.BasePrice, house.OwnerId, house.CreatedAt, house.UpdatedAt);

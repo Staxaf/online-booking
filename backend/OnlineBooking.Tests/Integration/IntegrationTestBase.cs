@@ -68,6 +68,32 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
         return client;
     }
 
+    /// <summary>Creates a house through the API (the client must be an authenticated owner) and returns its id.</summary>
+    protected static async Task<int> CreateHouseAsync(
+        HttpClient ownerClient,
+        string name = "Test House",
+        decimal basePrice = 95.5m,
+        int capacity = 4)
+    {
+        var payload = new
+        {
+            name,
+            description = "A house created by the test setup.",
+            location = "Test Location 1",
+            capacity,
+            basePrice,
+        };
+        var response = await ownerClient.PostAsJsonAsync("/api/houses", payload);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"Test setup failed while creating a house: {(int)response.StatusCode} {response.ReasonPhrase}");
+        }
+
+        var body = await ReadJsonAsync(response);
+        return body.RootElement.GetProperty("id").GetInt32();
+    }
+
     /// <summary>Sends a JSON POST request and returns the response message.</summary>
     protected static Task<HttpResponseMessage> PostJsonAsync(HttpClient client, string uri, object payload) =>
         client.PostAsJsonAsync(uri, payload);
