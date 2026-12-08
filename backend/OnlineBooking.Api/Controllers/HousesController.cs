@@ -4,6 +4,7 @@ using OnlineBooking.Api.Auth;
 using OnlineBooking.Api.Contracts;
 using OnlineBooking.Api.Data;
 using OnlineBooking.Api.Models;
+using OnlineBooking.Api.Services;
 
 namespace OnlineBooking.Api.Controllers;
 
@@ -16,10 +17,12 @@ namespace OnlineBooking.Api.Controllers;
 public class HousesController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly IHouseDeletionGuard _deletionGuard;
 
-    public HousesController(AppDbContext db)
+    public HousesController(AppDbContext db, IHouseDeletionGuard deletionGuard)
     {
         _db = db;
+        _deletionGuard = deletionGuard;
     }
 
     /// <summary>
@@ -136,6 +139,52 @@ public class HousesController : ControllerBase
 
         await _db.SaveChangesAsync();
         return Ok(ToResponse(house));
+    }
+
+    /// <summary>
+    /// Deletes a house. Only the owner of the house may delete it, and the deletion is
+    /// prevented while the house has active bookings. Related records of the house
+    /// (special prices, images) are removed with it.
+    /// </summary>
+    /// <param name="id">Id of the house to delete.</param>
+    /// <returns>No content on success.</returns>
+    /// <response code="204">The house was deleted.</response>
+    /// <response code="401">No valid authentication token was provided.</response>
+    /// <response code="403">The house belongs to another owner, or the account is not a house owner.</response>
+    /// <response code="404">No house with the given id exists.</response>
+    /// <response code="409">The house has active bookings and cannot be deleted.</response>
+    [HttpDelete("{id:int}")]
+    [Authorize(Policy = Policies.OwnerOnly)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Delete(int id)
+    {
+        var house = await _db.Houses.FindAsync(id);
+        if (house is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain("House not found."));
+        }
+
+        var userId = User.GetUserId();
+        if (house.OwnerId != userId)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden,
+                ErrorResponseExtensions.Plain("Only the owner of the house can delete it."));
+        }
+
+        if (await _deletionGuard.HasActiveBookingsAsync(house.Id))
+        {
+            return Conflict(ErrorResponseExtensions.Plain(
+                "The house has active bookings and cannot be deleted."));
+        }
+
+        _db.Houses.Remove(house);
+        await _db.SaveChangesAsync();
+
+        return NoContent();
     }
 
     internal static HouseResponse ToResponse(House house) =>
