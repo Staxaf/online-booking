@@ -7,6 +7,7 @@ import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
 import OwnerHouses from './pages/OwnerHouses.jsx';
 import HouseForm from './pages/HouseForm.jsx';
+import Pricing from './pages/Pricing.jsx';
 
 export default function App() {
   return (
@@ -39,6 +40,14 @@ export default function App() {
           element={
             <RequireOwner>
               <HouseForm />
+            </RequireOwner>
+          }
+        />
+        <Route
+          path="/my-houses/:id/pricing"
+          element={
+            <RequireOwner>
+              <Pricing />
             </RequireOwner>
           }
         />

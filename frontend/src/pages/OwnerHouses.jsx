@@ -92,6 +92,9 @@ export default function OwnerHouses() {
                       <Link className="btn secondary small" to={`/my-houses/${house.id}/edit`}>
                         Edit
                       </Link>
+                      <Link className="btn secondary small" to={`/my-houses/${house.id}/pricing`}>
+                        Pricing
+                      </Link>
                       <button className="btn ghost small" onClick={() => remove(house)}>
                         Delete
                       </button>
