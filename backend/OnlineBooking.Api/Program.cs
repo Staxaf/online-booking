@@ -139,13 +139,18 @@ builder.Services.AddAuthorization(options =>
 var app = builder.Build();
 
 // Apply EF Core migrations to the SQLite database on startup (except in the Testing
-// environment, where the test factory prepares an in-memory database itself).
+// environment, where the test factory prepares an in-memory database itself) and seed
+// demo data when the database is still empty.
 if (!app.Environment.IsEnvironment("Testing"))
 {
     using (var scope = app.Services.CreateScope())
     {
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         db.Database.Migrate();
+        await DbSeeder.SeedAsync(
+            db,
+            scope.ServiceProvider.GetRequiredService<IPasswordHasher>(),
+            app.Services.GetRequiredService<IImageStorage>());
     }
 }
 
