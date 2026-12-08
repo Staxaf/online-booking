@@ -6,6 +6,7 @@ import { useAuth } from '../auth.jsx';
 
 export default function Layout() {
   const { user, logout } = useAuth();
+  const isOwner = user?.role === 'Owner';
 
   return (
     <div>
@@ -19,6 +20,11 @@ export default function Layout() {
           <NavLink to="/" end>
             Houses
           </NavLink>
+          {isOwner && (
+            <NavLink to="/my-houses" end>
+              My houses
+            </NavLink>
+          )}
         </nav>
 
         <div className="header-auth">
