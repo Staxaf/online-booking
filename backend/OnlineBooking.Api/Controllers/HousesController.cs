@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using OnlineBooking.Api.Auth;
 using OnlineBooking.Api.Contracts;
 using OnlineBooking.Api.Data;
@@ -185,6 +186,34 @@ public class HousesController : ControllerBase
         await _db.SaveChangesAsync();
 
         return NoContent();
+    }
+
+    /// <summary>
+    /// Returns the list of all houses, newest first, with the main information (name,
+    /// description, capacity and base price). Public: no authentication required.
+    /// Supports pagination through the page and pageSize query parameters.
+    /// </summary>
+    /// <param name="query">Optional pagination parameters.</param>
+    /// <returns>A page of houses with pagination information.</returns>
+    /// <response code="200">The house list; empty when no houses exist.</response>
+    [HttpGet]
+    [ProducesResponseType(typeof(PagedResponse<HouseResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResponse<HouseResponse>>> GetAll([FromQuery] PaginationQuery query)
+    {
+        var (page, pageSize) = query.Normalize();
+
+        var totalItems = await _db.Houses.CountAsync();
+        var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
+
+        var houses = await _db.Houses
+            .OrderByDescending(house => house.CreatedAt)
+            .ThenByDescending(house => house.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        var items = houses.Select(ToResponse).ToList();
+        return Ok(new PagedResponse<HouseResponse>(items, page, pageSize, totalItems, totalPages));
     }
 
     internal static HouseResponse ToResponse(House house) =>
