@@ -149,7 +149,7 @@ if (!app.Environment.IsEnvironment("Testing"))
     }
 }
 
-/// <summary>Removes the JSON-path prefix (e.g. "$.email" -> "email") and camel-cases the field name.</summary>
+// Removes the JSON-path prefix (e.g. "$.email" -> "email") and camel-cases the field name.
 static string NormalizeFieldKey(string key)
 {
     var field = key.StartsWith("$.") ? key[2..] : key;
