@@ -5,6 +5,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OnlineBooking.Api", "OnlineBooking.Api\OnlineBooking.Api.csproj", "{8FE15ED9-EC55-48D1-9E05-E6134E44F62D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OnlineBooking.Tests", "OnlineBooking.Tests\OnlineBooking.Tests.csproj", "{9655E99E-ACC3-4494-AABB-29A1E4CF9692}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -18,5 +20,9 @@ Global
 		{8FE15ED9-EC55-48D1-9E05-E6134E44F62D}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8FE15ED9-EC55-48D1-9E05-E6134E44F62D}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8FE15ED9-EC55-48D1-9E05-E6134E44F62D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{9655E99E-ACC3-4494-AABB-29A1E4CF9692}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{9655E99E-ACC3-4494-AABB-29A1E4CF9692}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{9655E99E-ACC3-4494-AABB-29A1E4CF9692}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{9655E99E-ACC3-4494-AABB-29A1E4CF9692}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
