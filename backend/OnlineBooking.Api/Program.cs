@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using OnlineBooking.Api.Auth;
 using OnlineBooking.Api.Data;
+using OnlineBooking.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -45,7 +46,18 @@ builder.Services.AddSwaggerGen(options =>
         Version = "v1",
         Description = "REST API for the online house booking platform: accounts, houses, pricing and images.",
     });
+
+    // Include the XML documentation of the controllers and contracts in the Swagger UI.
+    var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
+    var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
+    if (File.Exists(xmlPath))
+    {
+        options.IncludeXmlComments(xmlPath, includeControllerXmlComments: true);
+    }
 });
+
+// Application services.
+builder.Services.AddScoped<IPasswordHasher, PasswordHasher>();
 
 // Database: SQLite via EF Core. The default file lives next to the API content root in /data.
 var databasePath = Path.Combine(builder.Environment.ContentRootPath, "data", "onlinebooking.db");

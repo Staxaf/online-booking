@@ -25,4 +25,8 @@ public sealed class RegisterRequest
     [StringLength(128, MinimumLength = 8, ErrorMessage = "Password must be between 8 and 128 characters.")]
     [PasswordStrength]
     public string Password { get; set; } = string.Empty;
+
+    /// <summary>Requested role: "Guest" or "Owner" (case-insensitive). Defaults to "Guest" when omitted.</summary>
+    [ValidRole]
+    public string? Role { get; set; }
 }
