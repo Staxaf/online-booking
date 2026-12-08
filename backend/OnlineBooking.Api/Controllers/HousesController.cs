@@ -216,6 +216,40 @@ public class HousesController : ControllerBase
         return Ok(new PagedResponse<HouseResponse>(items, page, pageSize, totalItems, totalPages));
     }
 
+    /// <summary>
+    /// Returns the details of a house by its id, including public information about the owner.
+    /// Requests for non-existing houses return 404.
+    /// </summary>
+    /// <param name="id">Id of the house.</param>
+    /// <returns>The house details.</returns>
+    /// <response code="200">The house details with public owner information.</response>
+    /// <response code="404">No house with the given id exists.</response>
+    [HttpGet("{id:int}")]
+    [ProducesResponseType(typeof(HouseDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<HouseDetailResponse>> GetById(int id)
+    {
+        var house = await _db.Houses
+            .Include(houseEntity => houseEntity.Owner)
+            .FirstOrDefaultAsync(houseEntity => houseEntity.Id == id);
+
+        if (house is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain("House not found."));
+        }
+
+        return Ok(new HouseDetailResponse(
+            house.Id,
+            house.Name,
+            house.Description,
+            house.Location,
+            house.Capacity,
+            house.BasePrice,
+            new OwnerPublicInfo(house.Owner.Id, house.Owner.Name),
+            house.CreatedAt,
+            house.UpdatedAt));
+    }
+
     internal static HouseResponse ToResponse(House house) =>
         new(house.Id, house.Name, house.Description, house.Location, house.Capacity,
             house.BasePrice, house.OwnerId, house.CreatedAt, house.UpdatedAt);
