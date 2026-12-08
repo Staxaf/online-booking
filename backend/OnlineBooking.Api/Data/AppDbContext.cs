@@ -1,0 +1,41 @@
+using Microsoft.EntityFrameworkCore;
+using OnlineBooking.Api.Models;
+
+namespace OnlineBooking.Api.Data;
+
+/// <summary>
+/// Entity Framework Core database context for the SQLite database of the platform.
+/// </summary>
+public class AppDbContext : DbContext
+{
+    public AppDbContext(DbContextOptions<AppDbContext> options)
+        : base(options)
+    {
+    }
+
+    /// <summary>Accounts: guests and house owners.</summary>
+    public DbSet<AppUser> Users => Set<AppUser>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<AppUser>(entity =>
+        {
+            entity.ToTable("Users", table =>
+            {
+                // The database itself only accepts known role values.
+                table.HasCheckConstraint("CK_Users_Role", "Role IN ('Guest', 'Owner')");
+            });
+
+            entity.Property(user => user.Name).IsRequired().HasMaxLength(100);
+            entity.Property(user => user.Email).IsRequired().HasMaxLength(254);
+            entity.Property(user => user.PasswordHash).IsRequired();
+            entity.Property(user => user.Role).IsRequired().HasMaxLength(20);
+            entity.Property(user => user.CreatedAt);
+
+            // E-mail addresses identify accounts and must be unique.
+            entity.HasIndex(user => user.Email).IsUnique().HasDatabaseName("IX_Users_Email");
+        });
+    }
+}

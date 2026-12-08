@@ -1,4 +1,7 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using OnlineBooking.Api.Auth;
+using OnlineBooking.Api.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -44,7 +47,36 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 
+// Database: SQLite via EF Core. The default file lives next to the API content root in /data.
+var databasePath = Path.Combine(builder.Environment.ContentRootPath, "data", "onlinebooking.db");
+Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
+var connectionString = builder.Configuration.GetConnectionString("Default");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    connectionString = $"Data Source={databasePath}";
+}
+
+builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
+
+// Role-based access control: policies for the two platform roles.
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(Policies.OwnerOnly, policy => policy.RequireRole(Roles.Owner));
+    options.AddPolicy(Policies.GuestOnly, policy => policy.RequireRole(Roles.Guest));
+});
+
 var app = builder.Build();
+
+// Apply EF Core migrations to the SQLite database on startup (except in the Testing
+// environment, where the test factory prepares an in-memory database itself).
+if (!app.Environment.IsEnvironment("Testing"))
+{
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Database.Migrate();
+    }
+}
 
 /// <summary>Removes the JSON-path prefix (e.g. "$.email" -> "email") and camel-cases the field name.</summary>
 static string NormalizeFieldKey(string key)
