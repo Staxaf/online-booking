@@ -3,9 +3,9 @@
 import { z } from 'zod';
 
 import { api } from '@/lib/api';
-import { runDataAction } from '@/lib/run-action';
+import { runAction, runDataAction } from '@/lib/run-action';
 import { idSchema } from '@/lib/schemas';
-import type { Booking, CostPreview, DataActionResult } from '@/lib/types';
+import type { ActionResult, Booking, CostPreview, DataActionResult } from '@/lib/types';
 
 // Booking actions: the cost preview shown while the guest picks dates, and the creation of
 // the booking itself. The payload already carries the applied promo code field; entering
@@ -73,5 +73,13 @@ export async function createBooking(
         },
       }),
     { revalidate: true },
+  );
+}
+
+/** Cancels a booking of the signed-in user (their own request); the dates become free again. */
+export async function cancelMyBooking(bookingId: number): Promise<ActionResult> {
+  const schema = z.object({ bookingId: idSchema });
+  return runAction(schema, { bookingId }, (input) =>
+    api(`/api/bookings/${input.bookingId}/cancel`, { method: 'POST' }),
   );
 }

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { BookingStatusBadge } from '@/components/booking/booking-status-badge';
+import { CancelBookingButton } from '@/components/booking/cancel-booking-button';
 import { EmptyState } from '@/components/shared/empty-state';
 import { HouseImage } from '@/components/shared/house-image';
 import { LocalDate } from '@/components/shared/local-date';
@@ -76,6 +77,7 @@ function BookingCard({ booking }: { booking: Booking }) {
         <span className="text-xs text-muted-foreground">
           Requested <LocalDate value={booking.createdAt} />
         </span>
+        {booking.status !== 'Cancelled' && <CancelBookingButton bookingId={booking.id} />}
       </div>
     </Card>
   );
