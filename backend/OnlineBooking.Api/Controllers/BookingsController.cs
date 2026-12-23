@@ -148,37 +148,105 @@ public class BookingsController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, await ToResponseAsync(booking));
     }
 
-    /// <summary>Builds the public response for a booking, with house and guest information.</summary>
-    internal async Task<BookingResponse> ToResponseAsync(Booking booking)
+    /// <summary>
+    /// Returns all bookings created by the authenticated user, newest first by default.
+    /// Supports sorting by creation date or check-in date and pagination; each booking
+    /// includes the house information, the stay period, the number of guests, the total
+    /// price and the status.
+    /// </summary>
+    /// <param name="query">Optional sorting and pagination parameters.</param>
+    /// <returns>A page of the user's bookings with pagination information.</returns>
+    /// <response code="200">The authenticated user's bookings; empty when they have none.</response>
+    /// <response code="400">The sorting parameters are invalid.</response>
+    /// <response code="401">No valid authentication token was provided.</response>
+    [HttpGet]
+    [Authorize]
+    [ProducesResponseType(typeof(PagedResponse<BookingResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<PagedResponse<BookingResponse>>> GetMine([FromQuery] BookingsQuery query)
     {
-        var house = booking.House ?? await _db.Houses.AsNoTracking().FirstAsync(h => h.Id == booking.HouseId);
-        var guest = booking.User ?? await _db.Users.AsNoTracking().FirstAsync(u => u.Id == booking.UserId);
-        var primaryImageUrl = await _db.HouseImages
-            .Where(image => image.HouseId == booking.HouseId && image.IsPrimary)
-            .Select(image => image.Url)
-            .FirstOrDefaultAsync();
+        var sorting = query.NormalizeSorting();
+        if (sorting is null)
+        {
+            return BadRequest(ErrorResponseExtensions.Plain(
+                "sortBy must be createdAt or checkIn, and sortDir must be asc or desc."));
+        }
 
-        return new BookingResponse(
-            booking.Id,
-            new BookingHouseInfo(
-                house.Id,
-                house.Name,
-                house.Location,
-                house.Capacity,
-                house.BasePrice,
-                house.Currency,
-                primaryImageUrl),
-            new BookingGuestInfo(guest.Id, guest.Name),
-            booking.CheckIn,
-            booking.CheckOut,
-            booking.Guests,
-            booking.Status,
-            booking.BaseTotalPrice,
-            booking.DiscountAmount,
-            booking.TotalPrice,
-            booking.Currency,
-            booking.PromoCode,
-            booking.CreatedAt,
-            booking.UpdatedAt);
+        var userId = User.GetUserId();
+        var (page, pageSize) = query.Normalize();
+
+        IQueryable<Booking> bookingsQuery = _db.Bookings
+            .Include(booking => booking.House)
+            .Include(booking => booking.User)
+            .Where(booking => booking.UserId == userId);
+
+        bookingsQuery = (sorting.Value.SortBy, sorting.Value.SortDir) switch
+        {
+            ("createdat", "asc") => bookingsQuery.OrderBy(booking => booking.CreatedAt).ThenBy(booking => booking.Id),
+            ("createdat", "desc") => bookingsQuery.OrderByDescending(booking => booking.CreatedAt).ThenByDescending(booking => booking.Id),
+            ("checkin", "asc") => bookingsQuery.OrderBy(booking => booking.CheckIn).ThenBy(booking => booking.Id),
+            ("checkin", "desc") => bookingsQuery.OrderByDescending(booking => booking.CheckIn).ThenByDescending(booking => booking.Id),
+            _ => bookingsQuery,
+        };
+
+        var totalItems = await bookingsQuery.CountAsync();
+        var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
+
+        var bookings = await bookingsQuery
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        var items = await ToResponsesAsync(bookings);
+        return Ok(new PagedResponse<BookingResponse>(items, page, pageSize, totalItems, totalPages));
+    }
+
+    /// <summary>Builds the public response for a booking, with house and guest information.</summary>
+    internal async Task<BookingResponse> ToResponseAsync(Booking booking) =>
+        (await ToResponsesAsync([booking]))[0];
+
+    /// <summary>
+    /// Builds the public responses for many bookings. House and guest information comes from
+    /// the loaded navigations when present, and the primary images are fetched in one query.
+    /// </summary>
+    internal async Task<IReadOnlyList<BookingResponse>> ToResponsesAsync(IReadOnlyCollection<Booking> bookings)
+    {
+        var houseIds = bookings.Select(booking => booking.HouseId).Distinct().ToList();
+        var primaryImageUrls = await _db.HouseImages
+            .Where(image => image.IsPrimary && houseIds.Contains(image.HouseId))
+            .ToDictionaryAsync(image => image.HouseId, image => image.Url);
+
+        var responses = new List<BookingResponse>(bookings.Count);
+        foreach (var booking in bookings)
+        {
+            var house = booking.House ?? await _db.Houses.AsNoTracking().FirstAsync(h => h.Id == booking.HouseId);
+            var guest = booking.User ?? await _db.Users.AsNoTracking().FirstAsync(u => u.Id == booking.UserId);
+
+            responses.Add(new BookingResponse(
+                booking.Id,
+                new BookingHouseInfo(
+                    house.Id,
+                    house.Name,
+                    house.Location,
+                    house.Capacity,
+                    house.BasePrice,
+                    house.Currency,
+                    primaryImageUrls.GetValueOrDefault(house.Id)),
+                new BookingGuestInfo(guest.Id, guest.Name),
+                booking.CheckIn,
+                booking.CheckOut,
+                booking.Guests,
+                booking.Status,
+                booking.BaseTotalPrice,
+                booking.DiscountAmount,
+                booking.TotalPrice,
+                booking.Currency,
+                booking.PromoCode,
+                booking.CreatedAt,
+                booking.UpdatedAt));
+        }
+
+        return responses;
     }
 }

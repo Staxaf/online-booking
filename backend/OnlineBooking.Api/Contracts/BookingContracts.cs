@@ -63,3 +63,37 @@ public sealed record BookingResponse(
     string? PromoCode,
     DateTime CreatedAt,
     DateTime UpdatedAt);
+
+/// <summary>
+/// Query parameters of the booking list endpoints: pagination plus sorting by creation date
+/// or check-in date. Unknown sorting values are rejected.
+/// </summary>
+public sealed class BookingsQuery : PaginationQuery
+{
+    /// <summary>Field to sort by: <c>createdAt</c> (default) or <c>checkIn</c>.</summary>
+    public string? SortBy { get; set; }
+
+    /// <summary>Sort direction: <c>desc</c> (default) or <c>asc</c>.</summary>
+    public string? SortDir { get; set; }
+
+    /// <summary>Returns the normalized (sortBy, sortDir) pair, or null when the values are unknown.</summary>
+    public (string SortBy, string SortDir)? NormalizeSorting()
+    {
+        var sortBy = string.IsNullOrWhiteSpace(SortBy) ? "createdAt" : SortBy.Trim();
+        var sortDir = string.IsNullOrWhiteSpace(SortDir) ? "desc" : SortDir.Trim();
+
+        var sortByKnown =
+            string.Equals(sortBy, "createdAt", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(sortBy, "checkIn", StringComparison.OrdinalIgnoreCase);
+        var sortDirKnown =
+            string.Equals(sortDir, "asc", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase);
+
+        if (!sortByKnown || !sortDirKnown)
+        {
+            return null;
+        }
+
+        return (sortBy.ToLowerInvariant(), sortDir.ToLowerInvariant());
+    }
+}

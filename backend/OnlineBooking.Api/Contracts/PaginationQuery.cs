@@ -4,7 +4,7 @@ namespace OnlineBooking.Api.Contracts;
 /// Pagination query parameters for list endpoints. Invalid or missing values fall back to
 /// the defaults (page 1, page size 20, capped at 100).
 /// </summary>
-public sealed class PaginationQuery
+public class PaginationQuery
 {
     public const int DefaultPage = 1;
     public const int DefaultPageSize = 20;
