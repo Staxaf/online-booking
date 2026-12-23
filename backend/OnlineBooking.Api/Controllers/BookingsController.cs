@@ -1,0 +1,164 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using OnlineBooking.Api.Auth;
+using OnlineBooking.Api.Contracts;
+using OnlineBooking.Api.Data;
+using OnlineBooking.Api.Models;
+using OnlineBooking.Api.Services;
+
+namespace OnlineBooking.Api.Controllers;
+
+/// <summary>
+/// Endpoints for creating and managing bookings of houses.
+/// </summary>
+[ApiController]
+[Route("api/bookings")]
+[Produces("application/json")]
+public class BookingsController : ControllerBase
+{
+    private readonly AppDbContext _db;
+    private readonly IAvailabilityValidator _availabilityValidator;
+    private readonly ICostCalculator _costCalculator;
+
+    public BookingsController(
+        AppDbContext db,
+        IAvailabilityValidator availabilityValidator,
+        ICostCalculator costCalculator)
+    {
+        _db = db;
+        _availabilityValidator = availabilityValidator;
+        _costCalculator = costCalculator;
+    }
+
+    /// <summary>
+    /// Creates a booking for the authenticated user. The period is validated against the
+    /// existing bookings of the house, the total cost is calculated at the moment of
+    /// creation, and the booking starts with the pending status.
+    /// </summary>
+    /// <remarks>
+    /// Sample request:
+    ///
+    ///     POST /api/bookings
+    ///     {
+    ///       "houseId": 1,
+    ///       "checkIn": "2027-06-10",
+    ///       "checkOut": "2027-06-14",
+    ///       "guests": 2
+    ///     }
+    /// </remarks>
+    /// <param name="request">Booking data.</param>
+    /// <returns>The created booking with the calculated total cost.</returns>
+    /// <response code="201">The booking was created with the pending status.</response>
+    /// <response code="400">The payload is invalid (dates, guests) or the stay starts in the past.</response>
+    /// <response code="401">No valid authentication token was provided.</response>
+    /// <response code="404">No house with the given id exists.</response>
+    /// <response code="409">The selected period is not available for this house.</response>
+    [HttpPost]
+    [Authorize]
+    [ProducesResponseType(typeof(BookingResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<BookingResponse>> Create(CreateBookingRequest request)
+    {
+        var userId = User.GetUserId();
+
+        if (request.CheckIn >= request.CheckOut)
+        {
+            return BadRequest(ErrorResponseExtensions.Validation(new Dictionary<string, string[]>
+            {
+                ["checkOut"] = ["Check-out must be after check-in; a stay covers at least one night."],
+            }));
+        }
+
+        // Only future dates can be booked.
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (request.CheckIn < today)
+        {
+            return BadRequest(ErrorResponseExtensions.Validation(new Dictionary<string, string[]>
+            {
+                ["checkIn"] = ["Check-in must not be in the past; only future dates can be booked."],
+            }));
+        }
+
+        var house = await _db.Houses.FindAsync(request.HouseId!.Value);
+        if (house is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain("House not found."));
+        }
+
+        // The period must be free: it may not overlap any pending or confirmed booking.
+        var availability = await _availabilityValidator.ValidateAsync(house.Id, request.CheckIn!.Value, request.CheckOut!.Value);
+        if (!availability.IsAvailable)
+        {
+            return Conflict(ErrorResponseExtensions.Plain(
+                "The selected period is not available for this house."));
+        }
+
+        // The total cost is calculated at the moment of creation and stored with the booking.
+        var specialPrices = await _db.SpecialPrices
+            .Where(specialPrice => specialPrice.HouseId == house.Id)
+            .ToListAsync();
+        var cost = _costCalculator.Calculate(house, specialPrices, request.CheckIn!.Value, request.CheckOut!.Value);
+
+        var promoCode = string.IsNullOrWhiteSpace(request.PromoCode) ? null : request.PromoCode.Trim();
+
+        var booking = new Booking
+        {
+            HouseId = house.Id,
+            UserId = userId!.Value,
+            CheckIn = request.CheckIn!.Value,
+            CheckOut = request.CheckOut!.Value,
+            Guests = request.Guests!.Value,
+            Status = BookingStatus.Pending,
+            BaseTotalPrice = cost.BaseTotal,
+            DiscountAmount = 0m,
+            TotalPrice = cost.Total,
+            PromoCode = promoCode,
+            Currency = cost.Currency,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        };
+
+        _db.Bookings.Add(booking);
+        await _db.SaveChangesAsync();
+
+        return StatusCode(StatusCodes.Status201Created, await ToResponseAsync(booking));
+    }
+
+    /// <summary>Builds the public response for a booking, with house and guest information.</summary>
+    internal async Task<BookingResponse> ToResponseAsync(Booking booking)
+    {
+        var house = booking.House ?? await _db.Houses.AsNoTracking().FirstAsync(h => h.Id == booking.HouseId);
+        var guest = booking.User ?? await _db.Users.AsNoTracking().FirstAsync(u => u.Id == booking.UserId);
+        var primaryImageUrl = await _db.HouseImages
+            .Where(image => image.HouseId == booking.HouseId && image.IsPrimary)
+            .Select(image => image.Url)
+            .FirstOrDefaultAsync();
+
+        return new BookingResponse(
+            booking.Id,
+            new BookingHouseInfo(
+                house.Id,
+                house.Name,
+                house.Location,
+                house.Capacity,
+                house.BasePrice,
+                house.Currency,
+                primaryImageUrl),
+            new BookingGuestInfo(guest.Id, guest.Name),
+            booking.CheckIn,
+            booking.CheckOut,
+            booking.Guests,
+            booking.Status,
+            booking.BaseTotalPrice,
+            booking.DiscountAmount,
+            booking.TotalPrice,
+            booking.Currency,
+            booking.PromoCode,
+            booking.CreatedAt,
+            booking.UpdatedAt);
+    }
+}

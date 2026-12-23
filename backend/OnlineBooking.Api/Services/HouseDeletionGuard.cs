@@ -1,13 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using OnlineBooking.Api.Data;
+using OnlineBooking.Api.Models;
 
 namespace OnlineBooking.Api.Services;
 
 /// <summary>
-/// Placeholder implementation of <see cref="IHouseDeletionGuard"/> for Sprint 1: bookings are
-/// introduced by the Sprint 2 booking tasks, so no house can have active bookings yet and the
-/// guard always allows deletion. When the booking model lands, this is the single place to
-/// wire the real check (pending or confirmed bookings of the house).
+/// Implementation of <see cref="IHouseDeletionGuard"/> backed by the bookings table: a house
+/// with pending or confirmed bookings cannot be deleted. Cancelled bookings do not block the
+/// deletion (their dates are free again).
 /// </summary>
 public sealed class HouseDeletionGuard : IHouseDeletionGuard
 {
@@ -19,10 +19,7 @@ public sealed class HouseDeletionGuard : IHouseDeletionGuard
     }
 
     /// <inheritdoc />
-    public Task<bool> HasActiveBookingsAsync(int houseId)
-    {
-        // Sprint 2: return await _db.Bookings.AnyAsync(b => b.HouseId == houseId &&
-        //     (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed));
-        return Task.FromResult(false);
-    }
+    public Task<bool> HasActiveBookingsAsync(int houseId) =>
+        _db.Bookings.AnyAsync(booking => booking.HouseId == houseId
+            && BookingStatus.Active.Contains(booking.Status));
 }

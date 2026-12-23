@@ -30,10 +30,34 @@ public class Booking
     /// <summary>Day after the last night of the stay; departure day.</summary>
     public DateOnly CheckOut { get; set; }
 
+    /// <summary>Number of guests of the stay; at most the capacity of the house.</summary>
+    [Range(1, 50)]
+    public int Guests { get; set; }
+
     /// <summary>Lifecycle status: pending, confirmed or cancelled (see <see cref="BookingStatus"/>).</summary>
     [Required]
     [StringLength(20)]
     public string Status { get; set; } = BookingStatus.Pending;
+
+    /// <summary>Total cost of the stay at the moment of booking, before any discount.</summary>
+    [Range(0.01, 100_000_000)]
+    public decimal BaseTotalPrice { get; set; }
+
+    /// <summary>Discount applied through a promo code; zero until promo codes are introduced.</summary>
+    public decimal DiscountAmount { get; set; }
+
+    /// <summary>Final total cost of the stay: the base total minus the discount.</summary>
+    [Range(0.01, 100_000_000)]
+    public decimal TotalPrice { get; set; }
+
+    /// <summary>Promo code applied to the booking, if any.</summary>
+    [StringLength(50)]
+    public string? PromoCode { get; set; }
+
+    /// <summary>Currency of the stored amounts (the currency of the house at booking time).</summary>
+    [Required]
+    [StringLength(3)]
+    public string Currency { get; set; } = "USD";
 
     /// <summary>UTC moment the booking was created.</summary>
     public DateTime CreatedAt { get; set; }

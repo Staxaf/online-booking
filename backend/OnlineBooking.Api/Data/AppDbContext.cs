@@ -115,6 +115,12 @@ public class AppDbContext : DbContext
             entity.Property(booking => booking.Status).IsRequired().HasMaxLength(20);
             entity.Property(booking => booking.CheckIn);
             entity.Property(booking => booking.CheckOut);
+            entity.Property(booking => booking.Guests);
+            entity.Property(booking => booking.BaseTotalPrice).HasPrecision(18, 2);
+            entity.Property(booking => booking.DiscountAmount).HasPrecision(18, 2);
+            entity.Property(booking => booking.TotalPrice).HasPrecision(18, 2);
+            entity.Property(booking => booking.PromoCode).HasMaxLength(50);
+            entity.Property(booking => booking.Currency).IsRequired().HasMaxLength(3);
             entity.Property(booking => booking.CreatedAt);
             entity.Property(booking => booking.UpdatedAt);
 
