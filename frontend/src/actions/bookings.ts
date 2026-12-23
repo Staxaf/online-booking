@@ -1,0 +1,68 @@
+'use server';
+
+import { z } from 'zod';
+
+import { api } from '@/lib/api';
+import { runDataAction } from '@/lib/run-action';
+import { idSchema } from '@/lib/schemas';
+import type { Booking, CostPreview, DataActionResult } from '@/lib/types';
+
+// Booking actions: the cost preview shown while the guest picks dates, and the creation of
+// the booking itself. The payload already carries the applied promo code field; entering
+// and validating codes arrives with the promo code tasks.
+
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Dates must be in YYYY-MM-DD format.');
+
+const periodSchema = z
+  .object({
+    houseId: idSchema,
+    checkIn: isoDate,
+    checkOut: isoDate,
+  })
+  .refine((value) => value.checkOut > value.checkIn, {
+    path: ['checkOut'],
+    message: 'Check-out must be after check-in.',
+  });
+
+/** The calculated cost of a stay: per-night breakdown and total, before the booking is made. */
+export async function previewStayCost(
+  houseId: number,
+  checkIn: string,
+  checkOut: string,
+): Promise<DataActionResult<CostPreview>> {
+  return runDataAction(periodSchema, { houseId, checkIn, checkOut }, (input) =>
+    api<CostPreview>(
+      `/api/houses/${input.houseId}/cost-preview?checkIn=${input.checkIn}&checkOut=${input.checkOut}`,
+    ),
+  );
+}
+
+const createBookingSchema = periodSchema.and(
+  z.object({ promoCode: z.string().nullable() }),
+);
+
+/** Creates a booking request for the signed-in guest; the booking starts as pending. */
+export async function createBooking(
+  houseId: number,
+  checkIn: string,
+  checkOut: string,
+  promoCode: string | null,
+): Promise<DataActionResult<Booking>> {
+  return runDataAction(
+    createBookingSchema,
+    { houseId, checkIn, checkOut, promoCode },
+    (input) =>
+      api<Booking>('/api/bookings', {
+        method: 'POST',
+        body: {
+          houseId: input.houseId,
+          checkIn: input.checkIn,
+          checkOut: input.checkOut,
+          promoCode: input.promoCode,
+        },
+      }),
+    { revalidate: true },
+  );
+}

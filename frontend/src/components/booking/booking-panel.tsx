@@ -1,0 +1,168 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+import { toast } from 'sonner';
+
+import { createBooking, previewStayCost } from '@/actions/bookings';
+import { AvailabilityCalendar } from '@/components/booking/availability-calendar';
+import { ErrorAlert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import type { CalendarStatus, CostPreview, HouseDetail } from '@/lib/types';
+import type { Booking } from '@/lib/types';
+
+// The guest booking flow on the house page: the availability calendar for picking the stay
+// period, the automatically calculated total for the selection, and the submit that creates
+// the booking request. Successes and failures (for example a period taken in the meantime)
+// are shown without leaving the flow in a broken state.
+
+interface BookingPanelProps {
+  house: HouseDetail;
+  /** Status of every date of the bookable window, keyed by ISO date (YYYY-MM-DD). */
+  days: Record<string, CalendarStatus>;
+  /** First date of the bookable window (ISO). */
+  from: string;
+  /** Last date of the bookable window (ISO). */
+  to: string;
+}
+
+function formatDay(value: string): string {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year!, month! - 1, day!).toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
+  const [checkIn, setCheckIn] = useState<string | null>(null);
+  const [checkOut, setCheckOut] = useState<string | null>(null);
+  const [preview, setPreview] = useState<CostPreview | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [created, setCreated] = useState<Booking | null>(null);
+
+  async function handleRangeSelected(newCheckIn: string, newCheckOut: string) {
+    setCheckIn(newCheckIn);
+    setCheckOut(newCheckOut);
+    setPreview(null);
+    setPreviewError(null);
+    setSubmitError(null);
+    setCreated(null);
+
+    // The total for the selection is calculated by the backend, so it always matches the
+    // prices of the house (special dates included).
+    const result = await previewStayCost(house.id, newCheckIn, newCheckOut);
+    if (result.ok) {
+      setPreview(result.data);
+    } else {
+      setPreviewError(result.message);
+    }
+  }
+
+  async function handleSubmit() {
+    if (!checkIn || !checkOut) {
+      return;
+    }
+
+    setSubmitting(true);
+    setSubmitError(null);
+
+    // The promo code input arrives with the promo code tasks; the payload already carries
+    // the field, so the backend can store the applied code.
+    const result = await createBooking(house.id, checkIn, checkOut, null);
+    setSubmitting(false);
+
+    if (result.ok) {
+      setCreated(result.data);
+      toast.success('Booking request created.');
+    } else {
+      setSubmitError(result.message);
+      toast.error(result.message);
+    }
+  }
+
+  if (created) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="font-semibold">Your booking request has been created.</p>
+        <p className="text-muted-foreground">
+          {formatDay(created.checkIn)} – {formatDay(created.checkOut)} · {created.guests}{' '}
+          {created.guests === 1 ? 'guest' : 'guests'} · {created.totalPrice.toFixed(2)}{' '}
+          {created.currency}
+        </p>
+        <p className="flex flex-wrap items-center gap-2 text-muted-foreground">
+          Current status:
+          <Badge variant="cover">{created.status}</Badge>
+          The owner reviews the request and confirms it.
+        </p>
+        <Button asChild variant="secondary" size="sm" className="w-fit">
+          <Link href={`/houses/${house.id}`}>Back to the house</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap gap-5">
+      <AvailabilityCalendar
+        days={days}
+        from={from}
+        to={to}
+        onSelectRange={handleRangeSelected}
+      />
+
+      <div className="flex min-w-[280px] flex-1 flex-col gap-3">
+        <div className="flex min-h-10 items-center font-semibold">
+          {checkIn && checkOut ? (
+            <>
+              {formatDay(checkIn)} – {formatDay(checkOut)}
+            </>
+          ) : (
+            <span className="text-muted-foreground">
+              Pick your dates on the calendar.
+            </span>
+          )}
+        </div>
+
+        <ErrorAlert>{previewError ?? submitError}</ErrorAlert>
+
+        {preview && (
+          <div className="flex flex-col gap-1.5 rounded-lg border bg-muted/30 p-4">
+            <div className="flex items-center justify-between text-sm">
+              <span>
+                {preview.nightsCount} {preview.nightsCount === 1 ? 'night' : 'nights'} ·{' '}
+                {house.basePrice.toFixed(2)} {house.currency} base rate
+              </span>
+            </div>
+            {preview.nights.some((night) => night.isSpecial) && (
+              <p className="text-xs text-muted-foreground">
+                Special prices apply on some nights of your stay.
+              </p>
+            )}
+            <div className="flex items-center justify-between border-t pt-2 font-semibold">
+              <span>Total</span>
+              <span>
+                {preview.total.toFixed(2)} {preview.currency}
+              </span>
+            </div>
+          </div>
+        )}
+
+        <Button
+          type="button"
+          onClick={handleSubmit}
+          disabled={!checkIn || !checkOut || submitting || Boolean(previewError)}
+        >
+          {submitting ? 'Creating…' : 'Request booking'}
+        </Button>
+        <p className="text-xs text-muted-foreground">
+          The request starts as pending; nothing is charged. The owner confirms or cancels
+          it, and you can cancel it yourself any time before that.
+        </p>
+      </div>
+    </div>
+  );
+}

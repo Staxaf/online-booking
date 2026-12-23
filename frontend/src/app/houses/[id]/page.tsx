@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { AvailabilityCalendar } from '@/components/booking/availability-calendar';
+import { BookingPanel } from '@/components/booking/booking-panel';
 import { HouseGallery } from '@/components/houses/house-gallery';
 import { HouseImage } from '@/components/shared/house-image';
 import { LocalDate } from '@/components/shared/local-date';
@@ -15,6 +16,7 @@ import { Card, CardTitle } from '@/components/ui/card';
 import { ErrorAlert } from '@/components/ui/alert';
 import { settle } from '@/lib/api';
 import { getAvailabilityCalendar, getHouse, getHouseImages } from '@/lib/queries';
+import { getCurrentUser } from '@/lib/session';
 import type { CalendarStatus } from '@/lib/types';
 
 // Public house details: everything a guest needs to know before booking — description,
@@ -45,6 +47,7 @@ export default async function HousePage({ params }: PageProps<'/houses/[id]'>) {
     settle(getHouseImages(id)),
     settle(getAvailabilityCalendar(id, todayIso, windowEnd)),
   ]);
+  const user = await getCurrentUser();
 
   const backLink = (
     <Button asChild variant="secondary">
@@ -109,20 +112,38 @@ export default async function HousePage({ params }: PageProps<'/houses/[id]'>) {
             </dd>
           </dl>
           <p className="mt-3 text-muted-foreground">
-            Owners confirm bookings and manage pricing — the booking flow itself arrives
-            with the next sprint.
+            Owners confirm booking requests and manage pricing.
           </p>
         </Card>
       </div>
 
       <Card>
-        <CardTitle>Availability</CardTitle>
-        <p className="mb-3 text-muted-foreground">
-          Free and busy dates of the next twelve months. Pick a check-in and a check-out
-          day to see the period of your stay.
-        </p>
+        <CardTitle>
+          {user && user.id !== house.owner.id ? 'Book this house' : 'Availability'}
+        </CardTitle>
         {calendarResult.ok ? (
-          <AvailabilityCalendar days={calendarDays} from={todayIso} to={windowEnd} />
+          user && user.id !== house.owner.id ? (
+            <BookingPanel
+              house={house}
+              days={calendarDays}
+              from={todayIso}
+              to={windowEnd}
+            />
+          ) : (
+            <>
+              <p className="mb-3 text-muted-foreground">
+                {user
+                  ? 'This is your house, so its calendar is yours to watch; guests book it through this page.'
+                  : 'Free and busy dates of the next twelve months. Sign in to book your stay.'}
+              </p>
+              <AvailabilityCalendar days={calendarDays} from={todayIso} to={windowEnd} />
+              {!user && (
+                <Button asChild size="sm" className="mt-3 w-fit">
+                  <Link href="/login">Sign in to book</Link>
+                </Button>
+              )}
+            </>
+          )
         ) : (
           <ErrorAlert>{calendarResult.error.message}</ErrorAlert>
         )}

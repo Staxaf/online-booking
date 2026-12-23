@@ -78,6 +78,51 @@ export interface AvailabilityCalendar {
   dates: { date: string; status: CalendarStatus }[];
 }
 
+/** Lifecycle status of a booking. */
+export type BookingStatus = 'Pending' | 'Confirmed' | 'Cancelled';
+
+/** The booked house as embedded in booking responses. */
+export interface BookingHouse {
+  id: number;
+  name: string;
+  location: string;
+  capacity: number;
+  basePrice: number;
+  currency: string;
+  primaryImageUrl: string | null;
+}
+
+/** A booking of a house: period, guests, price breakdown and status. */
+export interface Booking {
+  id: number;
+  house: BookingHouse;
+  guest: { id: number; name: string };
+  checkIn: string;
+  checkOut: string;
+  guests: number;
+  status: BookingStatus;
+  baseTotalPrice: number;
+  discountAmount: number;
+  totalPrice: number;
+  currency: string;
+  promoCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+  cancelledAt: string | null;
+  cancelledBy: string | null;
+}
+
+/** The calculated cost of a stay, shown before a booking is submitted (CostPreviewResponse). */
+export interface CostPreview {
+  checkIn: string;
+  checkOut: string;
+  nightsCount: number;
+  nights: { date: string; price: number; isSpecial: boolean }[];
+  total: number;
+  baseTotal: number;
+  currency: string;
+}
+
 /** Validation messages keyed by camel-cased field name. */
 export type FieldErrors = Record<string, string[] | undefined>;
 
@@ -89,3 +134,8 @@ export interface ErrorBody {
 /** Outcome of a Server Action. Failures are returned, because Next hides thrown messages. */
 export type ActionResult =
   { ok: true } | { ok: false; message: string; status: number; errors: FieldErrors };
+
+/** Outcome of a Server Action that returns data on success. */
+export type DataActionResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; message: string; status: number; errors: FieldErrors };
