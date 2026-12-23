@@ -57,6 +57,48 @@ namespace OnlineBooking.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OnlineBooking.Api.Models.Booking", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("CheckIn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("CheckOut")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("HouseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("HouseId", "CheckIn", "CheckOut")
+                        .HasDatabaseName("IX_Bookings_House_Period");
+
+                    b.ToTable("Bookings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Bookings_Status", "Status IN ('Pending', 'Confirmed', 'Cancelled')");
+                        });
+                });
+
             modelBuilder.Entity("OnlineBooking.Api.Models.House", b =>
                 {
                     b.Property<int>("Id")
@@ -175,6 +217,25 @@ namespace OnlineBooking.Api.Migrations
                         .HasDatabaseName("IX_SpecialPrices_House_Range");
 
                     b.ToTable("SpecialPrices");
+                });
+
+            modelBuilder.Entity("OnlineBooking.Api.Models.Booking", b =>
+                {
+                    b.HasOne("OnlineBooking.Api.Models.House", "House")
+                        .WithMany()
+                        .HasForeignKey("HouseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("OnlineBooking.Api.Models.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("House");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("OnlineBooking.Api.Models.House", b =>

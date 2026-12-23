@@ -25,6 +25,9 @@ public class AppDbContext : DbContext
     /// <summary>Photos uploaded for houses.</summary>
     public DbSet<HouseImage> HouseImages => Set<HouseImage>();
 
+    /// <summary>Bookings of houses by users.</summary>
+    public DbSet<Booking> Bookings => Set<Booking>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -99,6 +102,38 @@ public class AppDbContext : DbContext
 
             entity.HasIndex(image => new { image.HouseId, image.IsPrimary })
                 .HasDatabaseName("IX_HouseImages_House_Primary");
+        });
+
+        modelBuilder.Entity<Booking>(entity =>
+        {
+            entity.ToTable("Bookings", table =>
+            {
+                // The database itself only accepts known status values.
+                table.HasCheckConstraint("CK_Bookings_Status", "Status IN ('Pending', 'Confirmed', 'Cancelled')");
+            });
+
+            entity.Property(booking => booking.Status).IsRequired().HasMaxLength(20);
+            entity.Property(booking => booking.CheckIn);
+            entity.Property(booking => booking.CheckOut);
+            entity.Property(booking => booking.CreatedAt);
+            entity.Property(booking => booking.UpdatedAt);
+
+            // Bookings are removed together with their house; the house deletion guard
+            // prevents deleting a house while it has active bookings.
+            entity.HasOne(booking => booking.House)
+                .WithMany()
+                .HasForeignKey(booking => booking.HouseId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // A booking always belongs to the user who created it.
+            entity.HasOne(booking => booking.User)
+                .WithMany()
+                .HasForeignKey(booking => booking.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Availability checks look up the bookings of one house by period.
+            entity.HasIndex(booking => new { booking.HouseId, booking.CheckIn, booking.CheckOut })
+                .HasDatabaseName("IX_Bookings_House_Period");
         });
     }
 }

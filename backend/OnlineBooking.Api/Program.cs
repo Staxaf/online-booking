@@ -91,6 +91,7 @@ builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<IHouseDeletionGuard, HouseDeletionGuard>();
 builder.Services.AddScoped<IPricingService, PricingService>();
 builder.Services.AddScoped<ICostCalculator, CostCalculator>();
+builder.Services.AddScoped<IAvailabilityValidator, AvailabilityValidator>();
 builder.Services.AddSingleton<IImageStorage, FileSystemImageStorage>();
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 builder.Services.Configure<UploadsOptions>(builder.Configuration.GetSection(UploadsOptions.SectionName));
