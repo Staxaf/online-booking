@@ -83,3 +83,19 @@ export async function cancelMyBooking(bookingId: number): Promise<ActionResult> 
     api(`/api/bookings/${input.bookingId}/cancel`, { method: 'POST' }),
   );
 }
+
+/** Confirms a pending booking of the owner's house; the covered dates become blocked. */
+export async function confirmBooking(bookingId: number): Promise<ActionResult> {
+  const schema = z.object({ bookingId: idSchema });
+  return runAction(schema, { bookingId }, (input) =>
+    api(`/api/bookings/${input.bookingId}/confirm`, { method: 'POST' }),
+  );
+}
+
+/** Cancels a booking of the owner's house (pending or confirmed); the dates are released. */
+export async function cancelBookingAsOwner(bookingId: number): Promise<ActionResult> {
+  const schema = z.object({ bookingId: idSchema });
+  return runAction(schema, { bookingId }, (input) =>
+    api(`/api/bookings/${input.bookingId}/cancel`, { method: 'POST' }),
+  );
+}

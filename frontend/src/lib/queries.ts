@@ -55,3 +55,15 @@ export async function getAvailabilityCalendar(id: string, from: string, to: stri
 export async function getMyBookings(page: number) {
   return api<Paged<Booking>>(`/api/bookings?page=${page}`);
 }
+
+/** The bookings of the owner's houses, newest first, optionally filtered by status and house. */
+export async function getOwnerBookings(page: number, status?: string, houseId?: number) {
+  const params = new URLSearchParams({ page: String(page) });
+  if (status) {
+    params.set('status', status);
+  }
+  if (houseId) {
+    params.set('houseId', String(houseId));
+  }
+  return api<Paged<Booking>>(`/api/bookings/owner?${params.toString()}`);
+}
