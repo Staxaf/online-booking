@@ -40,7 +40,14 @@ export async function previewStayCost(
 }
 
 const createBookingSchema = periodSchema.and(
-  z.object({ promoCode: z.string().nullable() }),
+  z.object({
+    guests: z
+      .number()
+      .int('The number of guests must be a whole number.')
+      .min(1, 'At least one guest is required.')
+      .max(50, 'The number of guests must be between 1 and 50.'),
+    promoCode: z.string().nullable(),
+  }),
 );
 
 /** Creates a booking request for the signed-in guest; the booking starts as pending. */
@@ -48,11 +55,12 @@ export async function createBooking(
   houseId: number,
   checkIn: string,
   checkOut: string,
+  guests: number,
   promoCode: string | null,
 ): Promise<DataActionResult<Booking>> {
   return runDataAction(
     createBookingSchema,
-    { houseId, checkIn, checkOut, promoCode },
+    { houseId, checkIn, checkOut, guests, promoCode },
     (input) =>
       api<Booking>('/api/bookings', {
         method: 'POST',
@@ -60,6 +68,7 @@ export async function createBooking(
           houseId: input.houseId,
           checkIn: input.checkIn,
           checkOut: input.checkOut,
+          guests: input.guests,
           promoCode: input.promoCode,
         },
       }),

@@ -9,6 +9,13 @@ import { AvailabilityCalendar } from '@/components/booking/availability-calendar
 import { ErrorAlert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import type { CalendarStatus, CostPreview, HouseDetail } from '@/lib/types';
 import type { Booking } from '@/lib/types';
 
@@ -38,6 +45,8 @@ function formatDay(value: string): string {
 export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
   const [checkIn, setCheckIn] = useState<string | null>(null);
   const [checkOut, setCheckOut] = useState<string | null>(null);
+  const [guests, setGuests] = useState(1);
+  const [guestsError, setGuestsError] = useState<string | null>(null);
   const [preview, setPreview] = useState<CostPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -67,18 +76,29 @@ export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
       return;
     }
 
+    // The selector limits the choice to the current capacity, but the owner may have
+    // lowered it since the page was loaded — the server has the final say.
+    if (guests > house.capacity) {
+      setGuestsError(`This house accommodates at most ${house.capacity} guests.`);
+      return;
+    }
+    setGuestsError(null);
     setSubmitting(true);
     setSubmitError(null);
 
     // The promo code input arrives with the promo code tasks; the payload already carries
     // the field, so the backend can store the applied code.
-    const result = await createBooking(house.id, checkIn, checkOut, null);
+    const result = await createBooking(house.id, checkIn, checkOut, guests, null);
     setSubmitting(false);
 
     if (result.ok) {
       setCreated(result.data);
       toast.success('Booking request created.');
     } else {
+      const capacityMessage = result.errors.guests?.[0];
+      if (capacityMessage) {
+        setGuestsError(capacityMessage);
+      }
       setSubmitError(result.message);
       toast.error(result.message);
     }
@@ -128,6 +148,37 @@ export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
         </div>
 
         <ErrorAlert>{previewError ?? submitError}</ErrorAlert>
+
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-semibold">Guests</span>
+          <Select
+            value={String(guests)}
+            onValueChange={(value) => {
+              setGuests(Number(value));
+              setGuestsError(null);
+            }}
+          >
+            <SelectTrigger className="max-w-[200px]" aria-invalid={Boolean(guestsError)}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Array.from({ length: house.capacity }, (_, index) => index + 1).map(
+                (count) => (
+                  <SelectItem key={count} value={String(count)}>
+                    {count} {count === 1 ? 'guest' : 'guests'}
+                  </SelectItem>
+                ),
+              )}
+            </SelectContent>
+          </Select>
+          {guestsError ? (
+            <p className="text-sm text-destructive">{guestsError}</p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              This house accommodates up to {house.capacity} guests.
+            </p>
+          )}
+        </div>
 
         {preview && (
           <div className="flex flex-col gap-1.5 rounded-lg border bg-muted/30 p-4">
