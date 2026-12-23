@@ -32,8 +32,9 @@ public class BookingsController : ControllerBase
     }
 
     /// <summary>
-    /// Creates a booking for the authenticated user. The period is validated against the
-    /// existing bookings of the house, the total cost is calculated at the moment of
+    /// Creates a booking for the authenticated user. The period is re-validated against the
+    /// existing bookings of the house inside the same transaction that saves the booking, so
+    /// two users can never book the same dates; the total cost is calculated at the moment of
     /// creation, and the booking starts with the pending status.
     /// </summary>
     /// <remarks>
@@ -53,14 +54,14 @@ public class BookingsController : ControllerBase
     /// <response code="400">The payload is invalid (dates, guests) or the stay starts in the past.</response>
     /// <response code="401">No valid authentication token was provided.</response>
     /// <response code="404">No house with the given id exists.</response>
-    /// <response code="409">The selected period is not available for this house.</response>
+    /// <response code="409">The selected period is not available; the conflicting dates are returned.</response>
     [HttpPost]
     [Authorize]
     [ProducesResponseType(typeof(BookingResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(BookingConflictResponse), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<BookingResponse>> Create(CreateBookingRequest request)
     {
         var userId = User.GetUserId();
@@ -89,12 +90,19 @@ public class BookingsController : ControllerBase
             return NotFound(ErrorResponseExtensions.Plain("House not found."));
         }
 
-        // The period must be free: it may not overlap any pending or confirmed booking.
+        // The availability of a period can change between the moment the client checks the
+        // dates and the moment the booking is submitted. Validation therefore runs again
+        // here, inside the same transaction that saves the booking, applying the same
+        // overlap rules as the shared booking period validation. When the period is taken,
+        // the conflicting nights of the requested stay are returned.
+        await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+
         var availability = await _availabilityValidator.ValidateAsync(house.Id, request.CheckIn!.Value, request.CheckOut!.Value);
         if (!availability.IsAvailable)
         {
-            return Conflict(ErrorResponseExtensions.Plain(
-                "The selected period is not available for this house."));
+            return Conflict(new BookingConflictResponse(
+                "The selected period is not available for this house.",
+                availability.ConflictingDates));
         }
 
         // The total cost is calculated at the moment of creation and stored with the booking.
@@ -124,6 +132,7 @@ public class BookingsController : ControllerBase
 
         _db.Bookings.Add(booking);
         await _db.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return StatusCode(StatusCodes.Status201Created, await ToResponseAsync(booking));
     }
