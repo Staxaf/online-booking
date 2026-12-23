@@ -25,6 +25,7 @@ export async function SiteHeader() {
 
       <nav className="flex flex-1 items-center gap-1">
         <NavLink href="/">Houses</NavLink>
+        {user && <NavLink href="/bookings">My bookings</NavLink>}
         {user?.role === 'Owner' && <NavLink href="/my-houses">My houses</NavLink>}
       </nav>
 

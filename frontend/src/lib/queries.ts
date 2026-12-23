@@ -5,6 +5,7 @@ import { cache } from 'react';
 import { api, ApiError } from '@/lib/api';
 import type {
   AvailabilityCalendar,
+  Booking,
   House,
   HouseDetail,
   HouseImage,
@@ -48,4 +49,9 @@ export async function getAvailabilityCalendar(id: string, from: string, to: stri
   return api<AvailabilityCalendar>(
     `${housePath(id)}/availability-calendar?from=${from}&to=${to}`,
   );
+}
+
+/** The bookings of the signed-in user, newest first. */
+export async function getMyBookings(page: number) {
+  return api<Paged<Booking>>(`/api/bookings?page=${page}`);
 }

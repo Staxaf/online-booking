@@ -118,9 +118,14 @@ export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
           <Badge variant="cover">{created.status}</Badge>
           The owner reviews the request and confirms it.
         </p>
-        <Button asChild variant="secondary" size="sm" className="w-fit">
-          <Link href={`/houses/${house.id}`}>Back to the house</Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button asChild variant="secondary" size="sm">
+            <Link href="/bookings">My bookings</Link>
+          </Button>
+          <Button asChild variant="secondary" size="sm">
+            <Link href={`/houses/${house.id}`}>Back to the house</Link>
+          </Button>
+        </div>
       </div>
     );
   }

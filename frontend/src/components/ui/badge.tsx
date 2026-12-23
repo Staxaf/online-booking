@@ -10,6 +10,7 @@ const badgeVariants = cva(
         owner: 'bg-primary-soft text-primary-dark',
         guest: 'bg-success-soft text-success',
         cover: 'bg-warning-soft text-warning',
+        cancelled: 'bg-destructive-soft text-destructive',
         price: 'border bg-card px-3 py-1.5 text-sm text-foreground',
       },
     },
