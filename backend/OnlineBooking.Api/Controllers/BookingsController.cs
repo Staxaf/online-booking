@@ -203,6 +203,81 @@ public class BookingsController : ControllerBase
     }
 
     /// <summary>
+    /// Returns all bookings for the houses of the authenticated owner, newest first by
+    /// default. Supports filtering by booking status and by house, sorting by creation date
+    /// or check-in date, and pagination; each booking includes the guest information, the
+    /// stay period, the number of guests, the total price and the status.
+    /// </summary>
+    /// <param name="query">Optional status and house filters, sorting and pagination.</param>
+    /// <returns>A page of the bookings of the owner's houses with pagination information.</returns>
+    /// <response code="200">The bookings of the owner's houses; empty when there are none.</response>
+    /// <response code="400">The filter or sorting parameters are invalid.</response>
+    /// <response code="401">No valid authentication token was provided.</response>
+    /// <response code="403">The authenticated account is not a house owner.</response>
+    [HttpGet("owner")]
+    [Authorize(Policy = Policies.OwnerOnly)]
+    [ProducesResponseType(typeof(PagedResponse<BookingResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<PagedResponse<BookingResponse>>> GetForOwner([FromQuery] OwnerBookingsQuery query)
+    {
+        var sorting = query.NormalizeSorting();
+        if (sorting is null)
+        {
+            return BadRequest(ErrorResponseExtensions.Plain(
+                "sortBy must be createdAt or checkIn, and sortDir must be asc or desc."));
+        }
+
+        var status = query.NormalizeStatus();
+        if (status == "")
+        {
+            return BadRequest(ErrorResponseExtensions.Plain(
+                "status must be Pending, Confirmed or Cancelled."));
+        }
+
+        var ownerId = User.GetUserId();
+        var (page, pageSize) = query.Normalize();
+
+        // Only bookings for the owner's own houses; the house filter never leaks other
+        // owners' bookings because it is applied on top of the ownership restriction.
+        IQueryable<Booking> bookingsQuery = _db.Bookings
+            .Include(booking => booking.House)
+            .Include(booking => booking.User)
+            .Where(booking => booking.House.OwnerId == ownerId);
+
+        if (status is not null)
+        {
+            bookingsQuery = bookingsQuery.Where(booking => booking.Status == status);
+        }
+
+        if (query.HouseId is not null)
+        {
+            bookingsQuery = bookingsQuery.Where(booking => booking.HouseId == query.HouseId);
+        }
+
+        bookingsQuery = (sorting.Value.SortBy, sorting.Value.SortDir) switch
+        {
+            ("createdat", "asc") => bookingsQuery.OrderBy(booking => booking.CreatedAt).ThenBy(booking => booking.Id),
+            ("createdat", "desc") => bookingsQuery.OrderByDescending(booking => booking.CreatedAt).ThenByDescending(booking => booking.Id),
+            ("checkin", "asc") => bookingsQuery.OrderBy(booking => booking.CheckIn).ThenBy(booking => booking.Id),
+            ("checkin", "desc") => bookingsQuery.OrderByDescending(booking => booking.CheckIn).ThenByDescending(booking => booking.Id),
+            _ => bookingsQuery,
+        };
+
+        var totalItems = await bookingsQuery.CountAsync();
+        var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
+
+        var bookings = await bookingsQuery
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        var items = await ToResponsesAsync(bookings);
+        return Ok(new PagedResponse<BookingResponse>(items, page, pageSize, totalItems, totalPages));
+    }
+
+    /// <summary>
     /// Returns the details of a booking by its id. Access is limited to the participants of
     /// the booking: the user who created it and the owner of the booked house.
     /// </summary>

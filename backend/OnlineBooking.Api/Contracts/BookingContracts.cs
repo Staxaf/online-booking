@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using OnlineBooking.Api.Models;
 using OnlineBooking.Api.Validation;
 
 namespace OnlineBooking.Api.Contracts;
@@ -45,6 +46,31 @@ public sealed record BookingHouseInfo(
 public sealed record BookingGuestInfo(int Id, string Name);
 
 /// <summary>
+/// Query parameters of the owner's bookings endpoint: the shared booking sorting plus
+/// optional filters by booking status and house.
+/// </summary>
+public sealed class OwnerBookingsQuery : BookingsQuery
+{
+    /// <summary>Optional booking status filter: <c>Pending</c>, <c>Confirmed</c> or <c>Cancelled</c>.</summary>
+    public string? Status { get; set; }
+
+    /// <summary>Optional house filter; bookings of houses the owner does not own never match.</summary>
+    public int? HouseId { get; set; }
+
+    /// <summary>Returns the normalized status filter (null when no filter is given), or "" when the value is unknown.</summary>
+    public string? NormalizeStatus()
+    {
+        if (string.IsNullOrWhiteSpace(Status))
+        {
+            return null;
+        }
+
+        return BookingStatus.All.FirstOrDefault(known =>
+            string.Equals(known, Status.Trim(), StringComparison.OrdinalIgnoreCase)) ?? "";
+    }
+}
+
+/// <summary>
 /// Public representation of a booking: the house, the guest, the stay period, the number of
 /// guests, the price breakdown and the lifecycle status.
 /// </summary>
@@ -68,7 +94,7 @@ public sealed record BookingResponse(
 /// Query parameters of the booking list endpoints: pagination plus sorting by creation date
 /// or check-in date. Unknown sorting values are rejected.
 /// </summary>
-public sealed class BookingsQuery : PaginationQuery
+public class BookingsQuery : PaginationQuery
 {
     /// <summary>Field to sort by: <c>createdAt</c> (default) or <c>checkIn</c>.</summary>
     public string? SortBy { get; set; }
