@@ -493,7 +493,9 @@ public class BookingsController : ControllerBase
                 booking.Currency,
                 booking.PromoCode,
                 booking.CreatedAt,
-                booking.UpdatedAt));
+                booking.UpdatedAt,
+                booking.CancelledAt,
+                booking.CancelledBy));
         }
 
         return responses;

@@ -110,6 +110,8 @@ public class AppDbContext : DbContext
             {
                 // The database itself only accepts known status values.
                 table.HasCheckConstraint("CK_Bookings_Status", "Status IN ('Pending', 'Confirmed', 'Cancelled')");
+                // The cancelling party is either the house owner or the booking guest.
+                table.HasCheckConstraint("CK_Bookings_CancelledBy", "CancelledBy IS NULL OR CancelledBy IN ('Owner', 'Guest')");
             });
 
             entity.Property(booking => booking.Status).IsRequired().HasMaxLength(20);

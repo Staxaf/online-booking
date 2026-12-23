@@ -41,10 +41,13 @@ public sealed class BookingCancellationService : IBookingCancellationService
                 "Only the owner of the house or the booking guest can cancel this booking.");
         }
 
-        // One atomic save: the status changes to cancelled and the covered dates are
-        // released in the same operation (availability is derived from the statuses).
+        // One atomic save: the status changes to cancelled together with the cancellation
+        // timestamp and the cancelling party, and the covered dates are released in the same
+        // operation (availability is derived from the statuses).
         booking.Status = BookingStatus.Cancelled;
         booking.UpdatedAt = DateTime.UtcNow;
+        booking.CancelledAt = booking.UpdatedAt;
+        booking.CancelledBy = byHouseOwner ? CancellationParty.Owner : CancellationParty.Guest;
         await _db.SaveChangesAsync(cancellationToken);
 
         return TransitionResult.Ok;

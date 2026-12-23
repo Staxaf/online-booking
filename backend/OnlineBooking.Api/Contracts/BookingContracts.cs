@@ -83,8 +83,9 @@ public sealed record GuestCapacityErrorResponse(
     int MaxGuests) : ErrorResponse(Message, Errors);
 
 /// <summary>
-/// Public representation of a booking: the house, the guest, the stay period, the number of
-/// guests, the price breakdown and the lifecycle status.
+/// Public representation of a booking: the house, the guest, the stay period, the number
+/// of guests, the price breakdown, the lifecycle status and, when the booking was
+/// cancelled, when and by whom.
 /// </summary>
 public sealed record BookingResponse(
     int Id,
@@ -100,7 +101,9 @@ public sealed record BookingResponse(
     string Currency,
     string? PromoCode,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    DateTime? CancelledAt,
+    string? CancelledBy);
 
 /// <summary>
 /// Query parameters of the booking list endpoints: pagination plus sorting by creation date

@@ -64,4 +64,11 @@ public class Booking
 
     /// <summary>UTC moment the booking was last changed (status or details).</summary>
     public DateTime UpdatedAt { get; set; }
+
+    /// <summary>UTC moment the booking was cancelled; null while it is active.</summary>
+    public DateTime? CancelledAt { get; set; }
+
+    /// <summary>Who cancelled the booking: <c>Owner</c> or <c>Guest</c>; null while it is active.</summary>
+    [StringLength(20)]
+    public string? CancelledBy { get; set; }
 }

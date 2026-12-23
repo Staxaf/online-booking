@@ -67,6 +67,13 @@ namespace OnlineBooking.Api.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("CancelledAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CancelledBy")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
                     b.Property<DateOnly>("CheckIn")
                         .HasColumnType("TEXT");
 
@@ -119,6 +126,8 @@ namespace OnlineBooking.Api.Migrations
 
                     b.ToTable("Bookings", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Bookings_CancelledBy", "CancelledBy IS NULL OR CancelledBy IN ('Owner', 'Guest')");
+
                             t.HasCheckConstraint("CK_Bookings_Status", "Status IN ('Pending', 'Confirmed', 'Cancelled')");
                         });
                 });
