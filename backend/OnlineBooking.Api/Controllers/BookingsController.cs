@@ -347,6 +347,63 @@ public class BookingsController : ControllerBase
     }
 
     /// <summary>
+    /// Cancels a booking of the authenticated owner's house. Pending and confirmed bookings
+    /// can be cancelled; cancelling an already cancelled booking is rejected. On success the
+    /// covered dates are released automatically and become bookable again, and the guest
+    /// sees the cancelled status in their bookings.
+    /// </summary>
+    /// <param name="id">Id of the booking to cancel.</param>
+    /// <returns>The updated booking with the cancelled status.</returns>
+    /// <response code="200">The booking was cancelled; its dates are free again.</response>
+    /// <response code="401">No valid authentication token was provided.</response>
+    /// <response code="403">The authenticated user is not the owner of the booked house.</response>
+    /// <response code="404">No booking with the given id exists.</response>
+    /// <response code="409">The booking is already cancelled.</response>
+    [HttpPost("{id:int}/cancel")]
+    [Authorize]
+    [ProducesResponseType(typeof(BookingResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<BookingResponse>> Cancel(int id)
+    {
+        var booking = await _db.Bookings
+            .Include(booking => booking.House)
+            .Include(booking => booking.User)
+            .FirstOrDefaultAsync(booking => booking.Id == id);
+
+        if (booking is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain("Booking not found."));
+        }
+
+        var userId = User.GetUserId();
+        if (booking.House.OwnerId != userId)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden,
+                ErrorResponseExtensions.Plain("Only the owner of the house can cancel this booking."));
+        }
+
+        if (booking.Status == BookingStatus.Cancelled)
+        {
+            return Conflict(ErrorResponseExtensions.Plain("This booking is already cancelled."));
+        }
+
+        // The status change releases the covered dates automatically (availability is
+        // derived from the pending and confirmed bookings).
+        var transition = await _bookingStatusService.TransitionAsync(booking, BookingStatus.Cancelled, userId!.Value);
+        if (!transition.Success)
+        {
+            return transition.Failure == TransitionFailure.NotAllowedForActor
+                ? StatusCode(StatusCodes.Status403Forbidden, ErrorResponseExtensions.Plain(transition.Message!))
+                : Conflict(ErrorResponseExtensions.Plain(transition.Message!));
+        }
+
+        return Ok(await ToResponseAsync(booking));
+    }
+
+    /// <summary>
     /// Returns the details of a booking by its id. Access is limited to the participants of
     /// the booking: the user who created it and the owner of the booked house.
     /// </summary>
