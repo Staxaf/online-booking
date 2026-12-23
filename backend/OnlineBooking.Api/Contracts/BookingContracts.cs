@@ -22,8 +22,10 @@ public sealed class CreateBookingRequest
     [Required(ErrorMessage = "Check-out date is required.")]
     public DateOnly? CheckOut { get; set; }
 
-    /// <summary>Number of guests of the stay (1 to 50).</summary>
-    [Required(ErrorMessage = "The number of guests is required.")]
+    /// <summary>
+    /// Number of guests of the stay (1 to 50). Optional: the business rule defaults the
+    /// booking to a single guest when the value is omitted.
+    /// </summary>
     [Range(1, 50, ErrorMessage = "The number of guests must be between 1 and 50.")]
     public int? Guests { get; set; }
 

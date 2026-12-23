@@ -38,11 +38,12 @@ public class BookingsController : ControllerBase
     }
 
     /// <summary>
-    /// Creates a booking for the authenticated user. The number of guests is validated
-    /// against the capacity of the house, the period is re-validated against the existing
-    /// bookings of the house inside the same transaction that saves the booking, so two
-    /// users can never book the same dates; the total cost is calculated at the moment of
-    /// creation, and the booking starts with the pending status.
+    /// Creates a booking for the authenticated user. The number of guests is optional and
+    /// defaults to a single guest; it is validated against the capacity of the house, the
+    /// period is re-validated against the existing bookings of the house inside the same
+    /// transaction that saves the booking, so two users can never book the same dates; the
+    /// total cost is calculated at the moment of creation, and the booking starts with the
+    /// pending status.
     /// </summary>
     /// <remarks>
     /// Sample request:
@@ -51,11 +52,10 @@ public class BookingsController : ControllerBase
     ///     {
     ///       "houseId": 1,
     ///       "checkIn": "2027-06-10",
-    ///       "checkOut": "2027-06-14",
-    ///       "guests": 2
+    ///       "checkOut": "2027-06-14"
     ///     }
     /// </remarks>
-    /// <param name="request">Booking data.</param>
+    /// <param name="request">Booking data; the number of guests defaults to 1 when omitted.</param>
     /// <returns>The created booking with the calculated total cost.</returns>
     /// <response code="201">The booking was created with the pending status.</response>
     /// <response code="400">The payload is invalid (dates, guests) or the stay starts in the past.</response>
@@ -98,8 +98,9 @@ public class BookingsController : ControllerBase
         }
 
         // The number of guests may not exceed the capacity of the house; the limit comes from
-        // the current house data at the moment of booking.
-        if (request.Guests!.Value > house.Capacity)
+        // the current house data at the moment of booking. An omitted count defaults to one
+        // guest, which every house accommodates.
+        if (request.Guests is int guests && guests > house.Capacity)
         {
             return BadRequest(ErrorResponseExtensions.Validation(new Dictionary<string, string[]>
             {
@@ -136,7 +137,7 @@ public class BookingsController : ControllerBase
             UserId = userId!.Value,
             CheckIn = request.CheckIn!.Value,
             CheckOut = request.CheckOut!.Value,
-            Guests = request.Guests!.Value,
+            Guests = request.Guests ?? 1,
             Status = BookingStatus.Pending,
             BaseTotalPrice = cost.BaseTotal,
             DiscountAmount = 0m,

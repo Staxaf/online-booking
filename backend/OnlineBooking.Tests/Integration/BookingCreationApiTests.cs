@@ -244,7 +244,6 @@ public class BookingCreationApiTests : IntegrationTestBase
         Assert.True(errors.GetProperty("houseId").GetArrayLength() > 0);
         Assert.True(errors.GetProperty("checkIn").GetArrayLength() > 0);
         Assert.True(errors.GetProperty("checkOut").GetArrayLength() > 0);
-        Assert.True(errors.GetProperty("guests").GetArrayLength() > 0);
     }
 
     [Theory]
