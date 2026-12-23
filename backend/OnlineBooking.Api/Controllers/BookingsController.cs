@@ -21,17 +21,20 @@ public class BookingsController : ControllerBase
     private readonly IAvailabilityValidator _availabilityValidator;
     private readonly ICostCalculator _costCalculator;
     private readonly IBookingStatusService _bookingStatusService;
+    private readonly IBookingCancellationService _bookingCancellationService;
 
     public BookingsController(
         AppDbContext db,
         IAvailabilityValidator availabilityValidator,
         ICostCalculator costCalculator,
-        IBookingStatusService bookingStatusService)
+        IBookingStatusService bookingStatusService,
+        IBookingCancellationService bookingCancellationService)
     {
         _db = db;
         _availabilityValidator = availabilityValidator;
         _costCalculator = costCalculator;
         _bookingStatusService = bookingStatusService;
+        _bookingCancellationService = bookingCancellationService;
     }
 
     /// <summary>
@@ -390,14 +393,14 @@ public class BookingsController : ControllerBase
             return Conflict(ErrorResponseExtensions.Plain("This booking is already cancelled."));
         }
 
-        // The status change releases the covered dates automatically (availability is
-        // derived from the pending and confirmed bookings).
-        var transition = await _bookingStatusService.TransitionAsync(booking, BookingStatus.Cancelled, userId!.Value);
-        if (!transition.Success)
+        // The shared cancellation flow: the status change and the release of the covered
+        // dates happen in one atomic operation.
+        var cancellation = await _bookingCancellationService.CancelAsync(booking, userId!.Value);
+        if (!cancellation.Success)
         {
-            return transition.Failure == TransitionFailure.NotAllowedForActor
-                ? StatusCode(StatusCodes.Status403Forbidden, ErrorResponseExtensions.Plain(transition.Message!))
-                : Conflict(ErrorResponseExtensions.Plain(transition.Message!));
+            return cancellation.Failure == TransitionFailure.NotAllowedForActor
+                ? StatusCode(StatusCodes.Status403Forbidden, ErrorResponseExtensions.Plain(cancellation.Message!))
+                : Conflict(ErrorResponseExtensions.Plain(cancellation.Message!));
         }
 
         return Ok(await ToResponseAsync(booking));
