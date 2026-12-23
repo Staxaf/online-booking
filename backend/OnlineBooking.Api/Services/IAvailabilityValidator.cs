@@ -18,4 +18,18 @@ public interface IAvailabilityValidator
         DateOnly checkIn,
         DateOnly checkOut,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Validates that the period of an existing booking may be confirmed: no other
+    /// confirmed booking of the house may share a night with it. Pending bookings do not
+    /// block a confirmation — two pending requests may overlap, but only one of them can be
+    /// confirmed.
+    /// </summary>
+    /// <exception cref="ArgumentException">The stay period is invalid (no night covered).</exception>
+    Task<AvailabilityResult> ValidateForConfirmationAsync(
+        int bookingId,
+        int houseId,
+        DateOnly checkIn,
+        DateOnly checkOut,
+        CancellationToken cancellationToken = default);
 }

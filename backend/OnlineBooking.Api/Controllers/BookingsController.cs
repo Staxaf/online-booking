@@ -20,15 +20,18 @@ public class BookingsController : ControllerBase
     private readonly AppDbContext _db;
     private readonly IAvailabilityValidator _availabilityValidator;
     private readonly ICostCalculator _costCalculator;
+    private readonly IBookingStatusService _bookingStatusService;
 
     public BookingsController(
         AppDbContext db,
         IAvailabilityValidator availabilityValidator,
-        ICostCalculator costCalculator)
+        ICostCalculator costCalculator,
+        IBookingStatusService bookingStatusService)
     {
         _db = db;
         _availabilityValidator = availabilityValidator;
         _costCalculator = costCalculator;
+        _bookingStatusService = bookingStatusService;
     }
 
     /// <summary>
@@ -275,6 +278,72 @@ public class BookingsController : ControllerBase
 
         var items = await ToResponsesAsync(bookings);
         return Ok(new PagedResponse<BookingResponse>(items, page, pageSize, totalItems, totalPages));
+    }
+
+    /// <summary>
+    /// Confirms a pending booking. Only the owner of the booked house may confirm; the
+    /// period is re-checked before the confirmation, so the operation is rejected when the
+    /// dates are already taken by another confirmed booking. On success the covered dates
+    /// are blocked automatically.
+    /// </summary>
+    /// <param name="id">Id of the booking to confirm.</param>
+    /// <returns>The updated booking with the confirmed status.</returns>
+    /// <response code="200">The booking was confirmed; its dates are blocked.</response>
+    /// <response code="401">No valid authentication token was provided.</response>
+    /// <response code="403">The authenticated user is not the owner of the booked house.</response>
+    /// <response code="404">No booking with the given id exists.</response>
+    /// <response code="409">The booking is not pending, or its dates are taken by another confirmed booking.</response>
+    [HttpPost("{id:int}/confirm")]
+    [Authorize]
+    [ProducesResponseType(typeof(BookingResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<BookingResponse>> Confirm(int id)
+    {
+        var booking = await _db.Bookings
+            .Include(booking => booking.House)
+            .Include(booking => booking.User)
+            .FirstOrDefaultAsync(booking => booking.Id == id);
+
+        if (booking is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain("Booking not found."));
+        }
+
+        var userId = User.GetUserId();
+        if (booking.House.OwnerId != userId)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden,
+                ErrorResponseExtensions.Plain("Only the owner of the house can confirm a booking."));
+        }
+
+        if (booking.Status != BookingStatus.Pending)
+        {
+            return Conflict(ErrorResponseExtensions.Plain(
+                $"Only pending bookings can be confirmed; this booking is {booking.Status.ToLowerInvariant()}."));
+        }
+
+        // Re-check the period: another confirmed booking may have taken the dates while
+        // this request was pending.
+        var confirmation = await _availabilityValidator.ValidateForConfirmationAsync(
+            booking.Id, booking.HouseId, booking.CheckIn, booking.CheckOut);
+        if (!confirmation.IsAvailable)
+        {
+            return Conflict(ErrorResponseExtensions.Plain(
+                "The dates of this booking are already taken by another confirmed booking."));
+        }
+
+        var transition = await _bookingStatusService.TransitionAsync(booking, BookingStatus.Confirmed, userId!.Value);
+        if (!transition.Success)
+        {
+            return transition.Failure == TransitionFailure.NotAllowedForActor
+                ? StatusCode(StatusCodes.Status403Forbidden, ErrorResponseExtensions.Plain(transition.Message!))
+                : Conflict(ErrorResponseExtensions.Plain(transition.Message!));
+        }
+
+        return Ok(await ToResponseAsync(booking));
     }
 
     /// <summary>

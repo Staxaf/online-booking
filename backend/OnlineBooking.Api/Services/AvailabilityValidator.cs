@@ -53,4 +53,40 @@ public sealed class AvailabilityValidator : IAvailabilityValidator
 
         return new AvailabilityResult(IsAvailable: false, conflictingDates);
     }
+
+    /// <inheritdoc />
+    public async Task<AvailabilityResult> ValidateForConfirmationAsync(
+        int bookingId,
+        int houseId,
+        DateOnly checkIn,
+        DateOnly checkOut,
+        CancellationToken cancellationToken = default)
+    {
+        if (checkIn >= checkOut)
+        {
+            throw new ArgumentException("Check-out must be after check-in; a stay covers at least one night.");
+        }
+
+        // Only other confirmed bookings of the house block a confirmation; the booking being
+        // confirmed never conflicts with itself, and pending bookings do not block.
+        var overlapping = await _db.Bookings
+            .Where(booking => booking.HouseId == houseId
+                && booking.Id != bookingId
+                && booking.Status == BookingStatus.Confirmed
+                && booking.CheckIn < checkOut
+                && checkIn < booking.CheckOut)
+            .Select(booking => new { booking.CheckIn, booking.CheckOut })
+            .ToListAsync(cancellationToken);
+
+        if (overlapping.Count == 0)
+        {
+            return AvailabilityResult.Free;
+        }
+
+        var conflictingDates = BookingPeriod.Nights(checkIn, checkOut)
+            .Where(night => overlapping.Any(booking => booking.CheckIn <= night && night < booking.CheckOut))
+            .ToList();
+
+        return new AvailabilityResult(IsAvailable: false, conflictingDates);
+    }
 }
