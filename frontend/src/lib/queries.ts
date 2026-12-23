@@ -3,7 +3,14 @@ import 'server-only';
 import { cache } from 'react';
 
 import { api, ApiError } from '@/lib/api';
-import type { House, HouseDetail, HouseImage, Paged, SpecialPrice } from '@/lib/types';
+import type {
+  AvailabilityCalendar,
+  House,
+  HouseDetail,
+  HouseImage,
+  Paged,
+  SpecialPrice,
+} from '@/lib/types';
 
 // Reads used by the server components.
 
@@ -34,4 +41,11 @@ export async function getHouseImages(id: string) {
 
 export async function getSpecialPrices(id: string) {
   return api<SpecialPrice[]>(`${housePath(id)}/special-prices`);
+}
+
+/** The availability calendar of a house for a period (ISO dates, both ends inclusive). */
+export async function getAvailabilityCalendar(id: string, from: string, to: string) {
+  return api<AvailabilityCalendar>(
+    `${housePath(id)}/availability-calendar?from=${from}&to=${to}`,
+  );
 }

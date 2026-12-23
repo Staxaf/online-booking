@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { AvailabilityCalendar } from '@/components/booking/availability-calendar';
 import { HouseGallery } from '@/components/houses/house-gallery';
 import { HouseImage } from '@/components/shared/house-image';
 import { LocalDate } from '@/components/shared/local-date';
@@ -11,11 +12,14 @@ import { PageHeader } from '@/components/shared/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
+import { ErrorAlert } from '@/components/ui/alert';
 import { settle } from '@/lib/api';
-import { getHouse, getHouseImages } from '@/lib/queries';
+import { getAvailabilityCalendar, getHouse, getHouseImages } from '@/lib/queries';
+import type { CalendarStatus } from '@/lib/types';
 
 // Public house details: everything a guest needs to know before booking — description,
-// location, capacity, the base price, who lists the house and the photo gallery.
+// location, capacity, the base price, who lists the house, the photo gallery and the
+// availability calendar for choosing the stay dates.
 
 export async function generateMetadata({
   params,
@@ -28,9 +32,18 @@ export async function generateMetadata({
 
 export default async function HousePage({ params }: PageProps<'/houses/[id]'>) {
   const { id } = await params;
-  const [houseResult, imagesResult] = await Promise.all([
+
+  // The bookable window of the calendar: today until one year ahead.
+  const today = new Date();
+  const todayIso = today.toISOString().slice(0, 10);
+  const windowEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 365)
+    .toISOString()
+    .slice(0, 10);
+
+  const [houseResult, imagesResult, calendarResult] = await Promise.all([
     settle(getHouse(id)),
     settle(getHouseImages(id)),
+    settle(getAvailabilityCalendar(id, todayIso, windowEnd)),
   ]);
 
   const backLink = (
@@ -53,6 +66,12 @@ export default async function HousePage({ params }: PageProps<'/houses/[id]'>) {
 
   const house = houseResult.data;
   const images = imagesResult.data;
+  const calendarDays: Record<string, CalendarStatus> = {};
+  if (calendarResult.ok) {
+    for (const day of calendarResult.data.dates) {
+      calendarDays[day.date] = day.status;
+    }
+  }
 
   return (
     <Page>
@@ -95,6 +114,19 @@ export default async function HousePage({ params }: PageProps<'/houses/[id]'>) {
           </p>
         </Card>
       </div>
+
+      <Card>
+        <CardTitle>Availability</CardTitle>
+        <p className="mb-3 text-muted-foreground">
+          Free and busy dates of the next twelve months. Pick a check-in and a check-out
+          day to see the period of your stay.
+        </p>
+        {calendarResult.ok ? (
+          <AvailabilityCalendar days={calendarDays} from={todayIso} to={windowEnd} />
+        ) : (
+          <ErrorAlert>{calendarResult.error.message}</ErrorAlert>
+        )}
+      </Card>
 
       {images.length > 0 && (
         <Card>

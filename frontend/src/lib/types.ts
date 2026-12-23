@@ -67,6 +67,17 @@ export interface Paged<T> {
   hasNext: boolean;
 }
 
+/** Availability status of one calendar date. */
+export type CalendarStatus = 'available' | 'occupied' | 'blocked';
+
+/** The availability calendar of a house: every date of a period with its status. */
+export interface AvailabilityCalendar {
+  houseId: number;
+  from: string;
+  to: string;
+  dates: { date: string; status: CalendarStatus }[];
+}
+
 /** Validation messages keyed by camel-cased field name. */
 export type FieldErrors = Record<string, string[] | undefined>;
 
