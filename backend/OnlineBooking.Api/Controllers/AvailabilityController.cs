@@ -92,6 +92,61 @@ public class AvailabilityController : ControllerBase
     }
 
     /// <summary>
+    /// Returns the list of occupied dates of a house: the nights covered by its pending and
+    /// confirmed bookings. Dates of cancelled bookings are excluded. The optional
+    /// <paramref name="from"/>/<paramref name="to"/> query parameters limit the response to
+    /// a period; without them all occupied dates are returned.
+    /// </summary>
+    /// <param name="houseId">Id of the house.</param>
+    /// <param name="from">Optional first date of the filter period (inclusive), YYYY-MM-DD.</param>
+    /// <param name="to">Optional last date of the filter period (inclusive), YYYY-MM-DD.</param>
+    /// <returns>The occupied dates, ascending; an empty list when the house has no active bookings.</returns>
+    /// <response code="200">The occupied dates of the house.</response>
+    /// <response code="400">The filter period is invalid (only one bound given, or from after to).</response>
+    /// <response code="404">No house with the given id exists.</response>
+    [HttpGet("occupied-dates")]
+    [ProducesResponseType(typeof(HouseDatesResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<HouseDatesResponse>> GetOccupiedDates(
+        int houseId,
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to)
+    {
+        var house = await _db.Houses.FindAsync(houseId);
+        if (house is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain("House not found."));
+        }
+
+        if (from is null != (to is null))
+        {
+            return BadRequest(ErrorResponseExtensions.Plain(
+                "Provide both the from and to query parameters (YYYY-MM-DD), or neither."));
+        }
+
+        if (from > to)
+        {
+            return BadRequest(ErrorResponseExtensions.Plain(
+                "The from date must not be after the to date."));
+        }
+
+        var bookings = await _db.Bookings
+            .Where(booking => booking.HouseId == houseId && booking.Status != BookingStatus.Cancelled)
+            .Select(booking => new { booking.CheckIn, booking.CheckOut })
+            .ToListAsync();
+
+        var occupiedDates = bookings
+            .SelectMany(booking => BookingPeriod.Nights(booking.CheckIn, booking.CheckOut))
+            .Where(night => from is null || (night >= from.Value && night <= to.Value))
+            .Distinct()
+            .OrderBy(night => night)
+            .ToList();
+
+        return Ok(new HouseDatesResponse(houseId, occupiedDates));
+    }
+
+    /// <summary>
     /// The status of one date: blocked when a confirmed booking covers it, occupied when a
     /// pending booking covers it, available otherwise.
     /// </summary>
