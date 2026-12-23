@@ -1,7 +1,4 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using OnlineBooking.Api.Auth;
-using OnlineBooking.Api.Data;
 using OnlineBooking.Api.Models;
 using OnlineBooking.Api.Services;
 using Xunit;
@@ -20,38 +17,8 @@ public class AvailabilityValidatorTests : IntegrationTestBase
     {
     }
 
-    private async Task<House> SeedHouseWithBookingsAsync(params (string Status, DateOnly CheckIn, DateOnly CheckOut)[] bookings)
-    {
-        using var scope = Factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-        var owner = new AppUser { Name = $"Owner {Guid.NewGuid():N}", Email = $"owner-{Guid.NewGuid():N}@example.com", PasswordHash = "x", Role = Roles.Owner, CreatedAt = DateTime.UtcNow };
-        var guest = new AppUser { Name = $"Guest {Guid.NewGuid():N}", Email = $"guest-{Guid.NewGuid():N}@example.com", PasswordHash = "x", Role = Roles.Guest, CreatedAt = DateTime.UtcNow };
-        var house = new House { Name = $"House {Guid.NewGuid():N}", Description = "d", Location = "l", Capacity = 4, BasePrice = 100m, Currency = "USD", Owner = owner, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
-
-        foreach (var (status, checkIn, checkOut) in bookings)
-        {
-            house.Owner = owner;
-            db.Bookings.Add(new Booking
-            {
-                House = house,
-                User = guest,
-                CheckIn = checkIn,
-                CheckOut = checkOut,
-                Status = status,
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow,
-            });
-        }
-
-        if (bookings.Length == 0)
-        {
-            db.Houses.Add(house);
-        }
-
-        await db.SaveChangesAsync();
-        return house;
-    }
+    private Task<House> SeedHouseWithBookingsAsync(params (string Status, DateOnly CheckIn, DateOnly CheckOut)[] bookings) =>
+        BookingSeed.SeedHouseWithBookingsAsync(Factory, bookings);
 
     private async Task<AvailabilityResult> ValidateAsync(int houseId, DateOnly checkIn, DateOnly checkOut)
     {

@@ -1,0 +1,76 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using OnlineBooking.Api.Auth;
+using OnlineBooking.Api.Data;
+using OnlineBooking.Api.Models;
+
+namespace OnlineBooking.Tests.Integration;
+
+/// <summary>
+/// Seeds a house (with its owner and a guest) and optionally bookings of that house directly
+/// into the database, for tests of availability and booking behaviour that runs before the
+/// booking creation API exists or needs precise booking states.
+/// </summary>
+internal static class BookingSeed
+{
+    public static async Task<House> SeedHouseWithBookingsAsync(
+        CustomWebApplicationFactory factory,
+        params (string Status, DateOnly CheckIn, DateOnly CheckOut)[] bookings)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var owner = new AppUser
+        {
+            Name = $"Owner {Guid.NewGuid():N}",
+            Email = $"owner-{Guid.NewGuid():N}@example.com",
+            PasswordHash = "not-a-real-hash",
+            Role = Roles.Owner,
+            CreatedAt = DateTime.UtcNow,
+        };
+        var guest = new AppUser
+        {
+            Name = $"Guest {Guid.NewGuid():N}",
+            Email = $"guest-{Guid.NewGuid():N}@example.com",
+            PasswordHash = "not-a-real-hash",
+            Role = Roles.Guest,
+            CreatedAt = DateTime.UtcNow,
+        };
+        var house = new House
+        {
+            Name = $"House {Guid.NewGuid():N}",
+            Description = "A house created by the test setup.",
+            Location = "Test Location 1",
+            Capacity = 4,
+            BasePrice = 95.5m,
+            Currency = "USD",
+            Owner = owner,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        };
+
+        if (bookings.Length == 0)
+        {
+            db.Houses.Add(house);
+        }
+        else
+        {
+            foreach (var (status, checkIn, checkOut) in bookings)
+            {
+                db.Bookings.Add(new Booking
+                {
+                    House = house,
+                    User = guest,
+                    CheckIn = checkIn,
+                    CheckOut = checkOut,
+                    Status = status,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow,
+                });
+            }
+        }
+
+        await db.SaveChangesAsync();
+        return house;
+    }
+}

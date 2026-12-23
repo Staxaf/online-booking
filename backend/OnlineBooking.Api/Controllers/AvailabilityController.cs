@@ -1,0 +1,128 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using OnlineBooking.Api.Contracts;
+using OnlineBooking.Api.Data;
+using OnlineBooking.Api.Models;
+
+namespace OnlineBooking.Api.Controllers;
+
+/// <summary>
+/// Availability information of a house: the calendar with the status of every date of a
+/// period. Public information, so guests can see free and busy dates before booking.
+/// </summary>
+[ApiController]
+[Route("api/houses/{houseId:int}")]
+[Produces("application/json")]
+public class AvailabilityController : ControllerBase
+{
+    /// <summary>Maximum number of dates returned per calendar request.</summary>
+    public const int MaxCalendarDays = 366;
+
+    private readonly AppDbContext _db;
+
+    public AvailabilityController(AppDbContext db)
+    {
+        _db = db;
+    }
+
+    /// <summary>
+    /// Returns the availability calendar of a house: every date of the requested period
+    /// (both ends included) with its status — <c>available</c>, <c>occupied</c> (pending
+    /// booking) or <c>blocked</c> (confirmed booking). The statuses are derived from the
+    /// pending and confirmed bookings of the house; dates of cancelled bookings are free.
+    /// </summary>
+    /// <param name="houseId">Id of the house.</param>
+    /// <param name="from">First date of the period (inclusive), format YYYY-MM-DD.</param>
+    /// <param name="to">Last date of the period (inclusive), format YYYY-MM-DD.</param>
+    /// <returns>One entry per date of the period with its availability status.</returns>
+    /// <response code="200">The calendar of the requested period.</response>
+    /// <response code="400">The period is missing, invalid or too long.</response>
+    /// <response code="404">No house with the given id exists.</response>
+    [HttpGet("availability-calendar")]
+    [ProducesResponseType(typeof(AvailabilityCalendarResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<AvailabilityCalendarResponse>> GetCalendar(
+        int houseId,
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to)
+    {
+        var house = await _db.Houses.FindAsync(houseId);
+        if (house is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain("House not found."));
+        }
+
+        if (from is null || to is null)
+        {
+            return BadRequest(ErrorResponseExtensions.Plain(
+                "The from and to query parameters (YYYY-MM-DD) are required."));
+        }
+
+        if (from.Value > to.Value)
+        {
+            return BadRequest(ErrorResponseExtensions.Plain(
+                "The from date must not be after the to date."));
+        }
+
+        if (to.Value.DayNumber - from.Value.DayNumber + 1 > MaxCalendarDays)
+        {
+            return BadRequest(ErrorResponseExtensions.Plain(
+                $"The requested period is too long; at most {MaxCalendarDays} dates can be returned at once."));
+        }
+
+        // Active bookings whose nights intersect the requested period. A booking covers the
+        // nights from check-in (inclusive) to check-out (exclusive).
+        var bookings = await _db.Bookings
+            .Where(booking => booking.HouseId == houseId
+                && booking.Status != BookingStatus.Cancelled
+                && booking.CheckIn <= to.Value
+                && from.Value < booking.CheckOut)
+            .Select(booking => new BookingPeriodSnapshot(booking.Status, booking.CheckIn, booking.CheckOut))
+            .ToListAsync();
+
+        var dates = new List<CalendarDayResponse>(to.Value.DayNumber - from.Value.DayNumber + 1);
+        for (var date = from.Value; date <= to.Value; date = date.AddDays(1))
+        {
+            var status = StatusOfDate(date, bookings);
+            dates.Add(new CalendarDayResponse(date, status));
+        }
+
+        return Ok(new AvailabilityCalendarResponse(houseId, from.Value, to.Value, dates));
+    }
+
+    /// <summary>
+    /// The status of one date: blocked when a confirmed booking covers it, occupied when a
+    /// pending booking covers it, available otherwise.
+    /// </summary>
+    private static string StatusOfDate(DateOnly date, IReadOnlyList<BookingPeriodSnapshot> bookings)
+    {
+        var coveredByConfirmed = false;
+        var coveredByPending = false;
+
+        foreach (var booking in bookings)
+        {
+            if (booking.CheckIn <= date && date < booking.CheckOut)
+            {
+                if (booking.Status == BookingStatus.Confirmed)
+                {
+                    coveredByConfirmed = true;
+                }
+                else
+                {
+                    coveredByPending = true;
+                }
+            }
+        }
+
+        if (coveredByConfirmed)
+        {
+            return "blocked";
+        }
+
+        return coveredByPending ? "occupied" : "available";
+    }
+
+    /// <summary>The booking fields used by the calendar derivation.</summary>
+    private sealed record BookingPeriodSnapshot(string Status, DateOnly CheckIn, DateOnly CheckOut);
+}
