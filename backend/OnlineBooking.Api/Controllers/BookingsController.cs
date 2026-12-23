@@ -202,6 +202,45 @@ public class BookingsController : ControllerBase
         return Ok(new PagedResponse<BookingResponse>(items, page, pageSize, totalItems, totalPages));
     }
 
+    /// <summary>
+    /// Returns the details of a booking by its id. Access is limited to the participants of
+    /// the booking: the user who created it and the owner of the booked house.
+    /// </summary>
+    /// <param name="id">Id of the booking.</param>
+    /// <returns>The booking details with house and guest information.</returns>
+    /// <response code="200">The booking details.</response>
+    /// <response code="401">No valid authentication token was provided.</response>
+    /// <response code="403">The authenticated user is not a participant of the booking.</response>
+    /// <response code="404">No booking with the given id exists.</response>
+    [HttpGet("{id:int}")]
+    [Authorize]
+    [ProducesResponseType(typeof(BookingResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<BookingResponse>> GetById(int id)
+    {
+        var booking = await _db.Bookings
+            .Include(booking => booking.House)
+            .Include(booking => booking.User)
+            .FirstOrDefaultAsync(booking => booking.Id == id);
+
+        if (booking is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain("Booking not found."));
+        }
+
+        // Only the booking guest and the owner of the booked house may view the details.
+        var userId = User.GetUserId();
+        if (booking.UserId != userId && booking.House.OwnerId != userId)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden,
+                ErrorResponseExtensions.Plain("Only the booking guest and the house owner can view this booking."));
+        }
+
+        return Ok(await ToResponseAsync(booking));
+    }
+
     /// <summary>Builds the public response for a booking, with house and guest information.</summary>
     internal async Task<BookingResponse> ToResponseAsync(Booking booking) =>
         (await ToResponsesAsync([booking]))[0];
