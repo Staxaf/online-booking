@@ -147,6 +147,81 @@ public class AvailabilityController : ControllerBase
     }
 
     /// <summary>
+    /// Returns the list of available dates of a house: the dates that can still be booked.
+    /// Availability is computed as the dates of the period not covered by pending or
+    /// confirmed bookings, and past dates are always excluded — only future dates can be
+    /// booked. The optional <paramref name="from"/>/<paramref name="to"/> query parameters
+    /// limit the period; without them the next year from today is returned.
+    /// </summary>
+    /// <param name="houseId">Id of the house.</param>
+    /// <param name="from">Optional first date of the period (inclusive), YYYY-MM-DD.</param>
+    /// <param name="to">Optional last date of the period (inclusive), YYYY-MM-DD.</param>
+    /// <returns>The available dates, ascending; an empty list when no dates are available in the period.</returns>
+    /// <response code="200">The available dates of the house.</response>
+    /// <response code="400">The filter period is invalid (only one bound given, from after to, or an unparseable date).</response>
+    /// <response code="404">No house with the given id exists.</response>
+    [HttpGet("available-dates")]
+    [ProducesResponseType(typeof(HouseDatesResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<HouseDatesResponse>> GetAvailableDates(
+        int houseId,
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to)
+    {
+        var house = await _db.Houses.FindAsync(houseId);
+        if (house is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain("House not found."));
+        }
+
+        if (from is null != (to is null))
+        {
+            return BadRequest(ErrorResponseExtensions.Plain(
+                "Provide both the from and to query parameters (YYYY-MM-DD), or neither."));
+        }
+
+        if (from > to)
+        {
+            return BadRequest(ErrorResponseExtensions.Plain(
+                "The from date must not be after the to date."));
+        }
+
+        // Only future dates can be booked: the period starts at the earliest from today,
+        // and defaults to the next year when no filter is given.
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var periodStart = from is null || from.Value <= today ? today : from.Value;
+        var periodEnd = to is null ? today.AddDays(MaxCalendarDays - 1) : to.Value;
+
+        if (periodEnd < periodStart)
+        {
+            // The requested period lies entirely in the past.
+            return Ok(new HouseDatesResponse(houseId, []));
+        }
+
+        var bookings = await _db.Bookings
+            .Where(booking => booking.HouseId == houseId && booking.Status != BookingStatus.Cancelled)
+            .Select(booking => new { booking.CheckIn, booking.CheckOut })
+            .ToListAsync();
+
+        var occupiedNights = bookings
+            .SelectMany(booking => BookingPeriod.Nights(booking.CheckIn, booking.CheckOut))
+            .Where(night => night >= periodStart && night <= periodEnd)
+            .ToHashSet();
+
+        var availableDates = new List<DateOnly>();
+        for (var date = periodStart; date <= periodEnd; date = date.AddDays(1))
+        {
+            if (!occupiedNights.Contains(date))
+            {
+                availableDates.Add(date);
+            }
+        }
+
+        return Ok(new HouseDatesResponse(houseId, availableDates));
+    }
+
+    /// <summary>
     /// The status of one date: blocked when a confirmed booking covers it, occupied when a
     /// pending booking covers it, available otherwise.
     /// </summary>
