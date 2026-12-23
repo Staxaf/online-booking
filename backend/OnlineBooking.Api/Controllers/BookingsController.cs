@@ -32,9 +32,10 @@ public class BookingsController : ControllerBase
     }
 
     /// <summary>
-    /// Creates a booking for the authenticated user. The period is re-validated against the
-    /// existing bookings of the house inside the same transaction that saves the booking, so
-    /// two users can never book the same dates; the total cost is calculated at the moment of
+    /// Creates a booking for the authenticated user. The number of guests is validated
+    /// against the capacity of the house, the period is re-validated against the existing
+    /// bookings of the house inside the same transaction that saves the booking, so two
+    /// users can never book the same dates; the total cost is calculated at the moment of
     /// creation, and the booking starts with the pending status.
     /// </summary>
     /// <remarks>
@@ -88,6 +89,16 @@ public class BookingsController : ControllerBase
         if (house is null)
         {
             return NotFound(ErrorResponseExtensions.Plain("House not found."));
+        }
+
+        // The number of guests may not exceed the capacity of the house; the limit comes from
+        // the current house data at the moment of booking.
+        if (request.Guests!.Value > house.Capacity)
+        {
+            return BadRequest(ErrorResponseExtensions.Validation(new Dictionary<string, string[]>
+            {
+                ["guests"] = [$"This house accommodates at most {house.Capacity} guests."],
+            }));
         }
 
         // The availability of a period can change between the moment the client checks the
