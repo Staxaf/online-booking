@@ -111,4 +111,99 @@ public class GuestCapacityValidationApiTests : IntegrationTestBase
         var body = await ReadJsonAsync(rejected);
         Assert.Contains("at most 2 guests", body.RootElement.GetProperty("errors").GetProperty("guests")[0].GetString());
     }
+
+    [Fact]
+    public async Task Create_CapacityError_CarriesMachineReadableMaximum()
+    {
+        var guest = await CreateAuthenticatedClientAsync(Factory, "Guest");
+        var houseId = await CreateHouseAsync(await CreateAuthenticatedClientAsync(Factory, "Owner"), capacity: 3);
+
+        var response = await guest.PostAsJsonAsync("/api/bookings", new
+        {
+            houseId,
+            checkIn = Iso(Today.AddDays(10)),
+            checkOut = Iso(Today.AddDays(12)),
+            guests = 4,
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await ReadJsonAsync(response);
+        Assert.Equal(3, body.RootElement.GetProperty("maxGuests").GetInt32());
+    }
+
+    [Fact]
+    public async Task Create_MaximumReflectsTheCurrentHouseCapacity()
+    {
+        var owner = await CreateAuthenticatedClientAsync(Factory, "Owner");
+        var guest = await CreateAuthenticatedClientAsync(Factory, "Guest");
+        var houseId = await CreateHouseAsync(owner, capacity: 5);
+
+        var update = await owner.PutAsJsonAsync($"/api/houses/{houseId}", new { capacity = 2 });
+        Assert.True(update.IsSuccessStatusCode);
+
+        var response = await guest.PostAsJsonAsync("/api/bookings", new
+        {
+            houseId,
+            checkIn = Iso(Today.AddDays(10)),
+            checkOut = Iso(Today.AddDays(12)),
+            guests = 3,
+        });
+
+        var body = await ReadJsonAsync(response);
+        Assert.Equal(2, body.RootElement.GetProperty("maxGuests").GetInt32());
+        Assert.Contains("at most 2 guests", body.RootElement.GetProperty("errors").GetProperty("guests")[0].GetString());
+    }
+
+    [Fact]
+    public async Task Create_DefaultSingleGuest_FitsEvenTheSmallestHouse()
+    {
+        var guest = await CreateAuthenticatedClientAsync(Factory, "Guest");
+        var houseId = await CreateHouseAsync(await CreateAuthenticatedClientAsync(Factory, "Owner"), capacity: 1);
+
+        // The default of one guest always fits the minimum capacity of a house.
+        var response = await guest.PostAsJsonAsync("/api/bookings", new
+        {
+            houseId,
+            checkIn = Iso(Today.AddDays(10)),
+            checkOut = Iso(Today.AddDays(12)),
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(1, (await ReadJsonAsync(response)).RootElement.GetProperty("guests").GetInt32());
+    }
+
+    [Fact]
+    public async Task Create_AtTheExactCapacityBoundary_IsAccepted()
+    {
+        var guest = await CreateAuthenticatedClientAsync(Factory, "Guest");
+        var houseId = await CreateHouseAsync(await CreateAuthenticatedClientAsync(Factory, "Owner"), capacity: 6);
+
+        var response = await guest.PostAsJsonAsync("/api/bookings", new
+        {
+            houseId,
+            checkIn = Iso(Today.AddDays(10)),
+            checkOut = Iso(Today.AddDays(12)),
+            guests = 6,
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_OneAboveTheExactCapacityBoundary_IsRejected()
+    {
+        var guest = await CreateAuthenticatedClientAsync(Factory, "Guest");
+        var houseId = await CreateHouseAsync(await CreateAuthenticatedClientAsync(Factory, "Owner"), capacity: 6);
+
+        var response = await guest.PostAsJsonAsync("/api/bookings", new
+        {
+            houseId,
+            checkIn = Iso(Today.AddDays(10)),
+            checkOut = Iso(Today.AddDays(12)),
+            guests = 7,
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(6, (await ReadJsonAsync(response)).RootElement.GetProperty("maxGuests").GetInt32());
+    }
 }

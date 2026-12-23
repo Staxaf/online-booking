@@ -73,6 +73,16 @@ public sealed class OwnerBookingsQuery : BookingsQuery
 }
 
 /// <summary>
+/// Error returned when the number of guests exceeds the capacity of the house. In addition
+/// to the field error, <paramref name="MaxGuests"/> carries the limit in machine-readable
+/// form, so clients can clamp their guest selectors without parsing the message.
+/// </summary>
+public sealed record GuestCapacityErrorResponse(
+    string Message,
+    IDictionary<string, string[]>? Errors,
+    int MaxGuests) : ErrorResponse(Message, Errors);
+
+/// <summary>
 /// Public representation of a booking: the house, the guest, the stay period, the number of
 /// guests, the price breakdown and the lifecycle status.
 /// </summary>

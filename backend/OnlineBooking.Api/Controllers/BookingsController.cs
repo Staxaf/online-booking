@@ -102,10 +102,13 @@ public class BookingsController : ControllerBase
         // guest, which every house accommodates.
         if (request.Guests is int guests && guests > house.Capacity)
         {
-            return BadRequest(ErrorResponseExtensions.Validation(new Dictionary<string, string[]>
-            {
-                ["guests"] = [$"This house accommodates at most {house.Capacity} guests."],
-            }));
+            return BadRequest(new GuestCapacityErrorResponse(
+                "Validation failed",
+                new Dictionary<string, string[]>
+                {
+                    ["guests"] = [$"This house accommodates at most {house.Capacity} guests."],
+                },
+                house.Capacity));
         }
 
         // The availability of a period can change between the moment the client checks the

@@ -7,7 +7,7 @@ namespace OnlineBooking.Api.Contracts;
 /// </summary>
 /// <param name="Message">Human-readable error description.</param>
 /// <param name="Errors">Optional mapping of invalid field names to error messages.</param>
-public sealed record ErrorResponse(string Message, IDictionary<string, string[]>? Errors = null);
+public record ErrorResponse(string Message, IDictionary<string, string[]>? Errors = null);
 
 /// <summary>Helper factory for <see cref="ErrorResponse"/>.</summary>
 public static class ErrorResponseExtensions
