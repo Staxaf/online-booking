@@ -354,16 +354,16 @@ public class BookingsController : ControllerBase
     }
 
     /// <summary>
-    /// Cancels a booking of the authenticated owner's house. Pending and confirmed bookings
-    /// can be cancelled; cancelling an already cancelled booking is rejected. On success the
-    /// covered dates are released automatically and become bookable again, and the guest
-    /// sees the cancelled status in their bookings.
+    /// Cancels a booking. The owner of the booked house and the guest who created the
+    /// booking can cancel it; pending and confirmed bookings can be cancelled, and
+    /// cancelling an already cancelled booking is rejected. On success the covered dates
+    /// are released automatically and become bookable again.
     /// </summary>
     /// <param name="id">Id of the booking to cancel.</param>
     /// <returns>The updated booking with the cancelled status.</returns>
     /// <response code="200">The booking was cancelled; its dates are free again.</response>
     /// <response code="401">No valid authentication token was provided.</response>
-    /// <response code="403">The authenticated user is not the owner of the booked house.</response>
+    /// <response code="403">The authenticated user is neither the owner of the booked house nor the booking guest.</response>
     /// <response code="404">No booking with the given id exists.</response>
     /// <response code="409">The booking is already cancelled.</response>
     [HttpPost("{id:int}/cancel")]
@@ -386,10 +386,12 @@ public class BookingsController : ControllerBase
         }
 
         var userId = User.GetUserId();
-        if (booking.House.OwnerId != userId)
+
+        // The house owner and the booking guest may cancel; everyone else is rejected.
+        if (booking.House.OwnerId != userId && booking.UserId != userId)
         {
             return StatusCode(StatusCodes.Status403Forbidden,
-                ErrorResponseExtensions.Plain("Only the owner of the house can cancel this booking."));
+                ErrorResponseExtensions.Plain("Only the owner of the house or the booking guest can cancel this booking."));
         }
 
         if (booking.Status == BookingStatus.Cancelled)

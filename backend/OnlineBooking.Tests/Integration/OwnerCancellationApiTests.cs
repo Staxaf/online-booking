@@ -102,14 +102,15 @@ public class OwnerCancellationApiTests : IntegrationTestBase
     }
 
     [Fact]
-    public async Task Cancel_ByBookingGuest_Returns403()
+    public async Task Cancel_ByUninvolvedUser_Returns403()
     {
         var owner = await CreateAuthenticatedClientAsync(Factory, "Owner");
         var guest = await CreateAuthenticatedClientAsync(Factory, "Guest");
         var houseId = await CreateHouseAsync(owner);
         var bookingId = await CreateBookingAsync(guest, houseId, Today.AddDays(10), Today.AddDays(12));
+        var stranger = await CreateAuthenticatedClientAsync(Factory, "Guest");
 
-        var response = await guest.PostAsync($"/api/bookings/{bookingId}/cancel", content: null);
+        var response = await stranger.PostAsync($"/api/bookings/{bookingId}/cancel", content: null);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
