@@ -107,4 +107,51 @@ public class ReviewsController : ControllerBase
             review.Comment,
             review.CreatedAt));
     }
+
+    /// <summary>
+    /// Returns the reviews of a house, newest first, with the text, the author and the
+    /// submission moment of every review. Public: no authentication required. Supports
+    /// pagination; a house without reviews returns an empty list.
+    /// </summary>
+    /// <param name="houseId">Id of the house.</param>
+    /// <param name="query">Optional pagination parameters.</param>
+    /// <returns>A page of the house reviews with pagination information.</returns>
+    /// <response code="200">The reviews of the house; empty when there are none.</response>
+    /// <response code="404">No house with the given id exists.</response>
+    [HttpGet]
+    [ProducesResponseType(typeof(PagedResponse<ReviewResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PagedResponse<ReviewResponse>>> GetReviews(
+        int houseId,
+        [FromQuery] PaginationQuery query)
+    {
+        var house = await _db.Houses.FindAsync(houseId);
+        if (house is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain("House not found."));
+        }
+
+        var (page, pageSize) = query.Normalize();
+
+        var reviews = _db.HouseReviews
+            .Where(review => review.HouseId == houseId)
+            .OrderByDescending(review => review.CreatedAt)
+            .ThenByDescending(review => review.Id);
+
+        var totalItems = await reviews.CountAsync();
+
+        var pageReviews = await reviews
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(review => new ReviewResponse(
+                review.Id,
+                review.HouseId,
+                new ReviewAuthorResponse(review.User.Id, review.User.Name),
+                review.Comment,
+                review.CreatedAt))
+            .ToListAsync();
+
+        var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
+        return Ok(new PagedResponse<ReviewResponse>(pageReviews, page, pageSize, totalItems, totalPages));
+    }
 }
