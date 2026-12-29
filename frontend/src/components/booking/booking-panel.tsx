@@ -42,6 +42,15 @@ function formatDay(value: string): string {
   });
 }
 
+function formatNight(value: string): string {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Date(year!, month! - 1, day!).toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
   const [checkIn, setCheckIn] = useState<string | null>(null);
   const [checkOut, setCheckOut] = useState<string | null>(null);
@@ -187,17 +196,37 @@ export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
 
         {preview && (
           <div className="flex flex-col gap-1.5 rounded-lg border bg-muted/30 p-4">
-            <div className="flex items-center justify-between text-sm">
+            <div className="flex items-center justify-between text-sm font-semibold">
               <span>
-                {preview.nightsCount} {preview.nightsCount === 1 ? 'night' : 'nights'} ·{' '}
+                {formatDay(preview.checkIn)} – {formatDay(preview.checkOut)} ·{' '}
+                {preview.nightsCount} {preview.nightsCount === 1 ? 'night' : 'nights'}
+              </span>
+              <span className="text-muted-foreground">
                 {house.basePrice.toFixed(2)} {house.currency} base rate
               </span>
             </div>
-            {preview.nights.some((night) => night.isSpecial) && (
-              <p className="text-xs text-muted-foreground">
-                Special prices apply on some nights of your stay.
-              </p>
-            )}
+
+            {/* The per-night breakdown recalculates whenever the dates change: every
+                night of the stay with its effective price, special rates marked. */}
+            <ul className="max-h-56 overflow-y-auto text-sm">
+              {preview.nights.map((night) => (
+                <li
+                  key={night.date}
+                  className="flex items-center justify-between border-b border-dashed py-1 last:border-none"
+                >
+                  <span className="text-muted-foreground">{formatNight(night.date)}</span>
+                  <span className="flex items-center gap-2">
+                    <span>{night.price.toFixed(2)} {house.currency}</span>
+                    {night.isSpecial && (
+                      <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[10px] font-bold tracking-wide text-warning uppercase">
+                        special
+                      </span>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
             <div className="flex items-center justify-between border-t pt-2 font-semibold">
               <span>Total</span>
               <span>
