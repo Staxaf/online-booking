@@ -5,7 +5,13 @@ import { z } from 'zod';
 import { api } from '@/lib/api';
 import { runAction, runDataAction } from '@/lib/run-action';
 import { idSchema } from '@/lib/schemas';
-import type { ActionResult, Booking, CostPreview, DataActionResult } from '@/lib/types';
+import type {
+  ActionResult,
+  Booking,
+  CostPreview,
+  DataActionResult,
+  PromoCodeValidation,
+} from '@/lib/types';
 
 // Booking actions: the cost preview shown while the guest picks dates, and the creation of
 // the booking itself. The payload already carries the applied promo code field; entering
@@ -36,6 +42,29 @@ export async function previewStayCost(
     api<CostPreview>(
       `/api/houses/${input.houseId}/cost-preview?checkIn=${input.checkIn}&checkOut=${input.checkOut}`,
     ),
+  );
+}
+
+const promoCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(1, 'Enter a promo code.')
+    .max(50, 'The promo code must not exceed 50 characters.'),
+});
+
+/**
+ * Validates a promo code for the signed-in user without consuming it: on success the
+ * discount details are returned so the booking flow can preview the discount.
+ */
+export async function validatePromoCode(
+  code: string,
+): Promise<DataActionResult<PromoCodeValidation>> {
+  return runDataAction(promoCodeSchema, { code }, (input) =>
+    api<PromoCodeValidation>('/api/promo-codes/validate', {
+      method: 'POST',
+      body: { code: input.code },
+    }),
   );
 }
 

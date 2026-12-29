@@ -145,6 +145,13 @@ export interface CostPreview {
   currency: string;
 }
 
+/** A usable promo code with its discount details, for previewing the discount. */
+export interface PromoCodeValidation {
+  code: string;
+  discountType: 'Fixed' | 'Percentage';
+  discountValue: number;
+}
+
 /** Validation messages keyed by camel-cased field name. */
 export type FieldErrors = Record<string, string[] | undefined>;
 

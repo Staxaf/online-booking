@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 
-import { createBooking, previewStayCost } from '@/actions/bookings';
+import { createBooking, previewStayCost, validatePromoCode } from '@/actions/bookings';
 import { AvailabilityCalendar } from '@/components/booking/availability-calendar';
 import { ErrorAlert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -16,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import type { CalendarStatus, CostPreview, HouseDetail } from '@/lib/types';
+import type { CalendarStatus, CostPreview, HouseDetail, PromoCodeValidation } from '@/lib/types';
 import type { Booking } from '@/lib/types';
 
 // The guest booking flow on the house page: the availability calendar for picking the stay
@@ -62,6 +62,14 @@ export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [created, setCreated] = useState<Booking | null>(null);
 
+  // The promo code state: the entered string, the applied (validated) code and the message
+  // of the last failed validation. Applying a code only validates it; the discount itself
+  // is shown in the price breakdown and stored when the booking is created.
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<PromoCodeValidation | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [promoChecking, setPromoChecking] = useState(false);
+
   async function handleRangeSelected(newCheckIn: string, newCheckOut: string) {
     setCheckIn(newCheckIn);
     setCheckOut(newCheckOut);
@@ -71,13 +79,40 @@ export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
     setCreated(null);
 
     // The total for the selection is calculated by the backend, so it always matches the
-    // prices of the house (special dates included).
+    // prices of the house (special dates included). An applied promo code stays applied:
+    // its discount is recalculated for the new dates in the breakdown.
     const result = await previewStayCost(house.id, newCheckIn, newCheckOut);
     if (result.ok) {
       setPreview(result.data);
     } else {
       setPreviewError(result.message);
     }
+  }
+
+  async function handleApplyPromo() {
+    const code = promoInput.trim();
+    if (code.length === 0) {
+      setPromoError('Enter a promo code.');
+      return;
+    }
+
+    setPromoChecking(true);
+    setPromoError(null);
+
+    const result = await validatePromoCode(code);
+    setPromoChecking(false);
+
+    if (result.ok) {
+      setAppliedPromo(result.data);
+      setPromoInput('');
+    } else {
+      setPromoError(result.message);
+    }
+  }
+
+  function handleRemovePromo() {
+    setAppliedPromo(null);
+    setPromoError(null);
   }
 
   async function handleSubmit() {
@@ -95,9 +130,9 @@ export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
     setSubmitting(true);
     setSubmitError(null);
 
-    // The promo code input arrives with the promo code tasks; the payload already carries
-    // the field, so the backend can store the applied code.
-    const result = await createBooking(house.id, checkIn, checkOut, guests, null);
+    // The applied promo code travels with the request; the backend validates it again and
+    // stores the discounted total.
+    const result = await createBooking(house.id, checkIn, checkOut, guests, appliedPromo?.code ?? null);
     setSubmitting(false);
 
     if (result.ok) {
@@ -108,6 +143,15 @@ export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
       if (capacityMessage) {
         setGuestsError(capacityMessage);
       }
+
+      // The code may have become invalid between applying it and submitting (for example
+      // its last usage was taken): drop it and show the reason.
+      const promoMessage = result.errors.promoCode?.[0];
+      if (promoMessage) {
+        setAppliedPromo(null);
+        setPromoError(promoMessage);
+      }
+
       setSubmitError(result.message);
       toast.error(result.message);
     }
@@ -190,6 +234,63 @@ export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
           ) : (
             <p className="text-xs text-muted-foreground">
               This house accommodates up to {house.capacity} guests.
+            </p>
+          )}
+        </div>
+
+        {/* The promo code input: applying validates the code through the validation API and
+            shows its discount; the code can be removed or replaced before submitting. */}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-semibold">Promo code</span>
+          {appliedPromo ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="cover">
+                {appliedPromo.code} ·{' '}
+                {appliedPromo.discountType === 'Percentage'
+                  ? `${appliedPromo.discountValue}% off`
+                  : `${appliedPromo.discountValue.toFixed(2)} ${house.currency} off`}
+              </Badge>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={handleRemovePromo}
+              >
+                Remove
+              </Button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={promoInput}
+                onChange={(event) => setPromoInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    handleApplyPromo();
+                  }
+                }}
+                placeholder="e.g. WELCOME10"
+                maxLength={50}
+                aria-invalid={Boolean(promoError)}
+                className="h-10 w-full max-w-[200px] rounded-md border bg-card px-3 text-sm outline-none focus-visible:border-primary"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleApplyPromo}
+                disabled={promoChecking}
+              >
+                {promoChecking ? 'Checking…' : 'Apply'}
+              </Button>
+            </div>
+          )}
+          {promoError ? (
+            <p className="text-sm text-destructive">{promoError}</p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Optional. The discount is applied to the total price.
             </p>
           )}
         </div>
