@@ -60,12 +60,24 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
         CustomWebApplicationFactory factory,
         string role = "Guest")
     {
+        var (client, _) = await CreateAuthenticatedClientWithEmailAsync(factory, role);
+        return client;
+    }
+
+    /// <summary>
+    /// Registers an account, logs in and returns a client with the Bearer token set together
+    /// with the registered e-mail (used to attach seeded records to that exact account).
+    /// </summary>
+    protected static async Task<(HttpClient Client, string Email)> CreateAuthenticatedClientWithEmailAsync(
+        CustomWebApplicationFactory factory,
+        string role = "Guest")
+    {
         var client = factory.CreateClient();
         var (email, password, _) = await RegisterUserAsync(client, role);
         var token = await LoginAndGetTokenAsync(client, email, password);
         Assert.False(string.IsNullOrWhiteSpace(token));
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return client;
+        return (client, email);
     }
 
     /// <summary>Creates a house through the API (the client must be an authenticated owner) and returns its id.</summary>

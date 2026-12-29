@@ -28,6 +28,9 @@ public class AppDbContext : DbContext
     /// <summary>Bookings of houses by users.</summary>
     public DbSet<Booking> Bookings => Set<Booking>();
 
+    /// <summary>Written reviews of houses left by guests after completed stays.</summary>
+    public DbSet<HouseReview> HouseReviews => Set<HouseReview>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -142,6 +145,32 @@ public class AppDbContext : DbContext
             // Availability checks look up the bookings of one house by period.
             entity.HasIndex(booking => new { booking.HouseId, booking.CheckIn, booking.CheckOut })
                 .HasDatabaseName("IX_Bookings_House_Period");
+        });
+
+        modelBuilder.Entity<HouseReview>(entity =>
+        {
+            entity.Property(review => review.Comment).IsRequired().HasMaxLength(2000);
+            entity.Property(review => review.CreatedAt);
+
+            // Reviews are removed together with their house and their booking; the author
+            // account is never deleted through a review.
+            entity.HasOne(review => review.House)
+                .WithMany()
+                .HasForeignKey(review => review.HouseId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(review => review.Booking)
+                .WithMany()
+                .HasForeignKey(review => review.BookingId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(review => review.User)
+                .WithMany()
+                .HasForeignKey(review => review.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // One review per booking: duplicates are prevented by the database itself.
+            entity.HasIndex(review => review.BookingId).IsUnique().HasDatabaseName("IX_HouseReviews_Booking");
         });
     }
 }
