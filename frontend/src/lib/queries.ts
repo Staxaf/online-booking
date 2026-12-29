@@ -116,6 +116,17 @@ export async function getOwnerBookings(page: number, status?: string, houseId?: 
   return api<Paged<Booking>>(`/api/bookings/owner?${params.toString()}`);
 }
 
+/** The ids of the houses the signed-in user has favorited (first page of favorites). */
+export async function getFavoriteHouseIds(): Promise<number[]> {
+  const result = await settle(api<Paged<House>>('/api/favorites?pageSize=100'));
+  return result.ok ? result.data.items.map((house) => house.id) : [];
+}
+
+/** The favorite houses of the signed-in user, most recently saved first. */
+export async function getFavoriteHouses(page: number) {
+  return api<Paged<House>>(`/api/favorites?page=${page}&pageSize=${PAGE_SIZE}`);
+}
+
 /** The reviews of a house, newest first (public). */
 export async function getHouseReviews(id: string) {
   return api<Paged<Review>>(`${housePath(id)}/reviews?pageSize=100`);

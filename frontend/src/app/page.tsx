@@ -7,10 +7,12 @@ import { PageHeader } from '@/components/shared/page-header';
 import { ErrorAlert } from '@/components/ui/alert';
 import { settle } from '@/lib/api';
 import {
+  getFavoriteHouseIds,
   hasHouseFilters,
   searchHouses,
   type HouseSearchFilters,
 } from '@/lib/queries';
+import { getCurrentUser } from '@/lib/session';
 
 // Public house catalog: the home page of the application. Guests narrow the catalog with
 // the search field and the guests, dates and price filters instead of browsing every
@@ -95,6 +97,8 @@ export default async function CatalogPage({ searchParams }: PageProps<'/'>) {
   const filtering = hasHouseFilters(filters);
 
   const result = await settle(searchHouses(filters, page));
+  const user = await getCurrentUser();
+  const favoriteIds = user ? await getFavoriteHouseIds() : [];
 
   if (!result.ok) {
     return (
@@ -131,7 +135,13 @@ export default async function CatalogPage({ searchParams }: PageProps<'/'>) {
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-5">
           {items.map((house, index) => (
-            <HouseCard key={house.id} house={house} eager={index < 3} />
+            <HouseCard
+              key={house.id}
+              house={house}
+              eager={index < 3}
+              favorited={favoriteIds.includes(house.id)}
+              showFavoriteToggle={Boolean(user)}
+            />
           ))}
         </div>
       )}

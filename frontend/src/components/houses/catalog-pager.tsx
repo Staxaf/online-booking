@@ -7,10 +7,11 @@ interface PagerLinkProps {
   page: number;
   enabled: boolean;
   filterParams: string;
+  basePath: string;
   children: ReactNode;
 }
 
-function PagerLink({ page, enabled, filterParams, children }: PagerLinkProps) {
+function PagerLink({ page, enabled, filterParams, basePath, children }: PagerLinkProps) {
   if (!enabled) {
     return (
       <Button variant="secondary" disabled>
@@ -25,7 +26,7 @@ function PagerLink({ page, enabled, filterParams, children }: PagerLinkProps) {
 
   return (
     <Button asChild variant="secondary">
-      <Link href={query ? `/?${query}` : '/'} scroll={false}>
+      <Link href={query ? `${basePath}?${query}` : basePath} scroll={false}>
         {children}
       </Link>
     </Button>
@@ -37,21 +38,38 @@ interface CatalogPagerProps {
   totalPages: number;
   /** The active filters as a query string (without the page parameter), kept across pages. */
   filterParams?: string;
+  /** The path the page links point to (default: the catalog). */
+  basePath?: string;
 }
 
-export function CatalogPager({ page, totalPages, filterParams = '' }: CatalogPagerProps) {
+export function CatalogPager({
+  page,
+  totalPages,
+  filterParams = '',
+  basePath = '/',
+}: CatalogPagerProps) {
   return (
     <nav
       aria-label="Catalog pages"
       className="flex flex-wrap items-center justify-center gap-2.5"
     >
-      <PagerLink page={page - 1} enabled={page > 1} filterParams={filterParams}>
+      <PagerLink
+        page={page - 1}
+        enabled={page > 1}
+        filterParams={filterParams}
+        basePath={basePath}
+      >
         ← Previous
       </PagerLink>
       <span className="text-muted-foreground">
         Page {page} of {totalPages}
       </span>
-      <PagerLink page={page + 1} enabled={page < totalPages} filterParams={filterParams}>
+      <PagerLink
+        page={page + 1}
+        enabled={page < totalPages}
+        filterParams={filterParams}
+        basePath={basePath}
+      >
         Next →
       </PagerLink>
     </nav>

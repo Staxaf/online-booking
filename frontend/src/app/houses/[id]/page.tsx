@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 
 import { AvailabilityCalendar } from '@/components/booking/availability-calendar';
 import { BookingPanel } from '@/components/booking/booking-panel';
+import { FavoriteToggle } from '@/components/houses/favorite-toggle';
 import { HouseGallery } from '@/components/houses/house-gallery';
 import { HouseReviews } from '@/components/houses/house-reviews';
 import { HouseImage } from '@/components/shared/house-image';
@@ -18,6 +19,7 @@ import { ErrorAlert } from '@/components/ui/alert';
 import { settle } from '@/lib/api';
 import {
   getAvailabilityCalendar,
+  getFavoriteHouseIds,
   getHouse,
   getHouseImages,
   getHouseRating,
@@ -95,6 +97,8 @@ export default async function HousePage({ params }: PageProps<'/houses/[id]'>) {
     reviewableBookingId = await getReviewableBookingId(house.id);
   }
 
+  const favoriteIds = user ? await getFavoriteHouseIds() : [];
+
   return (
     <Page>
       <HouseImage
@@ -111,6 +115,13 @@ export default async function HousePage({ params }: PageProps<'/houses/[id]'>) {
             {house.basePrice} {house.currency} / night
           </Badge>
           <Badge variant="guest">Up to {house.capacity} guests</Badge>
+          {user && (
+            <FavoriteToggle
+              houseId={house.id}
+              initiallyFavorited={favoriteIds.includes(house.id)}
+              prominent
+            />
+          )}
         </div>
       </PageHeader>
 
