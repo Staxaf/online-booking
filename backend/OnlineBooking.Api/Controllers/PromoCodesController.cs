@@ -5,6 +5,7 @@ using OnlineBooking.Api.Auth;
 using OnlineBooking.Api.Contracts;
 using OnlineBooking.Api.Data;
 using OnlineBooking.Api.Models;
+using OnlineBooking.Api.Services;
 
 namespace OnlineBooking.Api.Controllers;
 
@@ -18,10 +19,57 @@ namespace OnlineBooking.Api.Controllers;
 public class PromoCodesController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly IPromoCodeValidator _promoCodeValidator;
 
-    public PromoCodesController(AppDbContext db)
+    public PromoCodesController(AppDbContext db, IPromoCodeValidator promoCodeValidator)
     {
         _db = db;
+        _promoCodeValidator = promoCodeValidator;
+    }
+
+    /// <summary>
+    /// Validates a promo code for the authenticated user without consuming it: the code
+    /// must exist, be active, be within its validity period and have usage left overall and
+    /// for this user. On success the discount type and value are returned so the client can
+    /// preview the discount before booking; on failure the reason is stated clearly.
+    /// </summary>
+    /// <remarks>
+    /// Sample request:
+    ///
+    ///     POST /api/promo-codes/validate
+    ///     {
+    ///       "code": "SUMMER10"
+    ///     }
+    /// </remarks>
+    /// <param name="request">The promo code string.</param>
+    /// <returns>The discount details when the code is usable, or the failure reason.</returns>
+    /// <response code="200">The code is usable; its discount type and value are returned.</response>
+    /// <response code="400">The code is inactive, expired, not started yet or its usage limit is reached.</response>
+    /// <response code="401">No valid authentication token was provided.</response>
+    /// <response code="404">No promo code with this string exists.</response>
+    [HttpPost("validate")]
+    [Authorize]
+    [ProducesResponseType(typeof(PromoCodeValidationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PromoCodeValidationResponse>> Validate(ValidatePromoCodeRequest request)
+    {
+        var userId = User.GetUserId();
+        var result = await _promoCodeValidator.ValidateAsync(request.Code!, userId);
+
+        if (!result.IsValid)
+        {
+            return result.Failure == PromoCodeValidationFailure.NotFound
+                ? NotFound(ErrorResponseExtensions.Plain(result.Message))
+                : BadRequest(ErrorResponseExtensions.Plain(result.Message));
+        }
+
+        var promoCode = result.PromoCode!;
+        return Ok(new PromoCodeValidationResponse(
+            promoCode.Code,
+            promoCode.DiscountType,
+            promoCode.DiscountValue));
     }
 
     /// <summary>

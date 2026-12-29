@@ -94,6 +94,7 @@ builder.Services.AddScoped<ICostCalculator, CostCalculator>();
 builder.Services.AddScoped<IAvailabilityValidator, AvailabilityValidator>();
 builder.Services.AddScoped<IBookingStatusService, BookingStatusService>();
 builder.Services.AddScoped<IBookingCancellationService, BookingCancellationService>();
+builder.Services.AddScoped<IPromoCodeValidator, PromoCodeValidator>();
 builder.Services.AddSingleton<IImageStorage, FileSystemImageStorage>();
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 builder.Services.Configure<UploadsOptions>(builder.Configuration.GetSection(UploadsOptions.SectionName));

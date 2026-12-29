@@ -156,3 +156,21 @@ public sealed record PromoCodeResponse(
     bool IsActive,
     DateTime CreatedAt,
     DateTime UpdatedAt);
+
+/// <summary>Payload for validating a promo code by its code string.</summary>
+public sealed class ValidatePromoCodeRequest
+{
+    /// <summary>The code string as entered by the user.</summary>
+    [Required(ErrorMessage = "Code is required.")]
+    [StringLength(50, MinimumLength = 1, ErrorMessage = "The code must be between 1 and 50 characters.")]
+    public string? Code { get; set; }
+}
+
+/// <summary>
+/// The discount details of a usable promo code, so the client can preview the discount
+/// before the booking is submitted.
+/// </summary>
+public sealed record PromoCodeValidationResponse(
+    string Code,
+    string DiscountType,
+    decimal DiscountValue);
