@@ -230,17 +230,27 @@ public class HousesController : ControllerBase
     /// <summary>
     /// Searches houses by a free-text term. Houses whose name or description contains the
     /// term (case-insensitive) are returned as house cards with the main information; the
-    /// filter parameters defined by the separate filter tasks (guests, dates, price) combine
-    /// with the search. Public: no authentication required. Results are paginated and
+    /// guests filter narrows the results to houses whose capacity accommodates the requested
+    /// number of guests. Public: no authentication required. Results are paginated and
     /// ordered deterministically, newest first.
     /// </summary>
-    /// <param name="query">The search term and optional pagination parameters.</param>
+    /// <param name="query">The search term, the guests filter and optional pagination parameters.</param>
     /// <returns>A page of matching houses with pagination information.</returns>
     /// <response code="200">The matching houses; empty when nothing matches.</response>
+    /// <response code="400">The guests filter is not a positive whole number.</response>
     [HttpGet("search")]
     [ProducesResponseType(typeof(PagedResponse<HouseResponse>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResponse<HouseResponse>>> Search([FromQuery] HouseSearchQuery query)
     {
+        // The guests filter is a positive whole number of people.
+        if (query.Guests is <= 0)
+        {
+            return BadRequest(ErrorResponseExtensions.Validation(new Dictionary<string, string[]>
+            {
+                ["guests"] = ["The number of guests must be a positive whole number."],
+            }));
+        }
+
         var (page, pageSize) = query.Normalize();
 
         var houses = _db.Houses.AsQueryable();
@@ -254,6 +264,12 @@ public class HousesController : ControllerBase
             houses = houses.Where(house =>
                 house.Name.ToLower().Contains(pattern) ||
                 house.Description.ToLower().Contains(pattern));
+        }
+
+        // Only houses that can accommodate the requested number of guests.
+        if (query.Guests is int guests)
+        {
+            houses = houses.Where(house => house.Capacity >= guests);
         }
 
         // Deterministic order (newest first, then by id) so pages stay consistent.
