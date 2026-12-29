@@ -132,6 +132,32 @@ namespace OnlineBooking.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OnlineBooking.Api.Models.FavoriteHouse", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("HouseId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HouseId");
+
+                    b.HasIndex("UserId", "HouseId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FavoriteHouses_User_House");
+
+                    b.ToTable("FavoriteHouses");
+                });
+
             modelBuilder.Entity("OnlineBooking.Api.Models.House", b =>
                 {
                     b.Property<int>("Id")
@@ -323,6 +349,25 @@ namespace OnlineBooking.Api.Migrations
                 });
 
             modelBuilder.Entity("OnlineBooking.Api.Models.Booking", b =>
+                {
+                    b.HasOne("OnlineBooking.Api.Models.House", "House")
+                        .WithMany()
+                        .HasForeignKey("HouseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("OnlineBooking.Api.Models.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("House");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("OnlineBooking.Api.Models.FavoriteHouse", b =>
                 {
                     b.HasOne("OnlineBooking.Api.Models.House", "House")
                         .WithMany()

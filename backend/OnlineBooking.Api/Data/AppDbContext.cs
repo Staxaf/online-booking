@@ -34,6 +34,9 @@ public class AppDbContext : DbContext
     /// <summary>Numerical ratings of houses left by guests after completed stays.</summary>
     public DbSet<HouseRating> HouseRatings => Set<HouseRating>();
 
+    /// <summary>Houses saved by users as favorites.</summary>
+    public DbSet<FavoriteHouse> FavoriteHouses => Set<FavoriteHouse>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -200,6 +203,28 @@ public class AppDbContext : DbContext
 
             // One rating per booking: duplicates are prevented by the database itself.
             entity.HasIndex(rating => rating.BookingId).IsUnique().HasDatabaseName("IX_HouseRatings_Booking");
+        });
+
+        modelBuilder.Entity<FavoriteHouse>(entity =>
+        {
+            entity.Property(favorite => favorite.CreatedAt);
+
+            // Favorites are removed together with their house; user accounts are never
+            // deleted through a favorite.
+            entity.HasOne(favorite => favorite.House)
+                .WithMany()
+                .HasForeignKey(favorite => favorite.HouseId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(favorite => favorite.User)
+                .WithMany()
+                .HasForeignKey(favorite => favorite.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // A user can save each house once: duplicates are prevented by the database itself.
+            entity.HasIndex(favorite => new { favorite.UserId, favorite.HouseId })
+                .IsUnique()
+                .HasDatabaseName("IX_FavoriteHouses_User_House");
         });
     }
 }
