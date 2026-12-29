@@ -5,8 +5,9 @@ using OnlineBooking.Api.Models;
 namespace OnlineBooking.Api.Services;
 
 /// <summary>
-/// Default implementation of <see cref="IPromoCodeValidator"/>. Usage is currently counted
-/// from the active bookings that carry the code: a cancelled booking releases its usage.
+/// Default implementation of <see cref="IPromoCodeValidator"/>. Usage is counted from
+/// the usage records reserved by bookings: an unreleased record holds one usage of the
+/// code; a cancellation releases the reservation (see the usage release flow).
 /// </summary>
 public sealed class PromoCodeValidator : IPromoCodeValidator
 {
@@ -50,10 +51,10 @@ public sealed class PromoCodeValidator : IPromoCodeValidator
             return PromoCodeValidationResult.Failed(PromoCodeValidationFailure.Expired);
         }
 
-        // Usage counting: every active booking with this code holds one usage; cancelled
-        // bookings release theirs.
-        var totalUsage = await _db.Bookings.CountAsync(
-            booking => booking.PromoCode == promoCode.Code && booking.Status != BookingStatus.Cancelled,
+        // Usage counting: every unreleased usage record holds one usage of the code; a
+        // cancelled booking releases its reservation.
+        var totalUsage = await _db.PromoCodeUsages.CountAsync(
+            usage => usage.PromoCodeId == promoCode.Id && usage.ReleasedAt == null,
             cancellationToken);
         if (totalUsage >= promoCode.MaxUsageCount)
         {
@@ -62,10 +63,10 @@ public sealed class PromoCodeValidator : IPromoCodeValidator
 
         if (userId is int user && promoCode.MaxUsagePerUser is int perUserLimit)
         {
-            var userUsage = await _db.Bookings.CountAsync(
-                booking => booking.PromoCode == promoCode.Code
-                    && booking.Status != BookingStatus.Cancelled
-                    && booking.UserId == user,
+            var userUsage = await _db.PromoCodeUsages.CountAsync(
+                usage => usage.PromoCodeId == promoCode.Id
+                    && usage.ReleasedAt == null
+                    && usage.UserId == user,
                 cancellationToken);
             if (userUsage >= perUserLimit)
             {

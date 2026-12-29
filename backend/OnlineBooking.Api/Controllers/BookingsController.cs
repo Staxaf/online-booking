@@ -183,6 +183,21 @@ public class BookingsController : ControllerBase
         };
 
         _db.Bookings.Add(booking);
+
+        // Applying the code reserves one usage of it: the record links the code, the
+        // booking and the user, and is saved in the same transaction, so a code can never
+        // be overused even under concurrent requests.
+        if (appliedPromoCode is not null)
+        {
+            _db.PromoCodeUsages.Add(new PromoCodeUsage
+            {
+                PromoCodeId = appliedPromoCode.Id,
+                Booking = booking,
+                UserId = booking.UserId,
+                ReservedAt = booking.CreatedAt,
+            });
+        }
+
         await _db.SaveChangesAsync();
         await transaction.CommitAsync();
 

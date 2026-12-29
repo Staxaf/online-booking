@@ -40,6 +40,9 @@ public class AppDbContext : DbContext
     /// <summary>Promo codes managed by administrators and applied to bookings by guests.</summary>
     public DbSet<PromoCode> PromoCodes => Set<PromoCode>();
 
+    /// <summary>Usage records linking promo codes to the bookings and users that applied them.</summary>
+    public DbSet<PromoCodeUsage> PromoCodeUsages => Set<PromoCodeUsage>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -259,6 +262,36 @@ public class AppDbContext : DbContext
 
             // Code strings identify promo codes and must be unique.
             entity.HasIndex(promoCode => promoCode.Code).IsUnique().HasDatabaseName("IX_PromoCodes_Code");
+        });
+
+        modelBuilder.Entity<PromoCodeUsage>(entity =>
+        {
+            entity.Property(usage => usage.ReservedAt);
+            entity.Property(usage => usage.ReleasedAt);
+
+            // Usage records follow their promo code and their booking; the user account is
+            // never deleted through a usage record.
+            entity.HasOne(usage => usage.PromoCode)
+                .WithMany()
+                .HasForeignKey(usage => usage.PromoCodeId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(usage => usage.Booking)
+                .WithMany()
+                .HasForeignKey(usage => usage.BookingId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(usage => usage.User)
+                .WithMany()
+                .HasForeignKey(usage => usage.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // One usage record per booking: reservations are unique by construction.
+            entity.HasIndex(usage => usage.BookingId).IsUnique().HasDatabaseName("IX_PromoCodeUsages_Booking");
+
+            // Limit checks count the unreleased usages of one code.
+            entity.HasIndex(usage => new { usage.PromoCodeId, usage.ReleasedAt })
+                .HasDatabaseName("IX_PromoCodeUsages_Code_Released");
         });
     }
 }

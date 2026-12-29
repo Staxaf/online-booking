@@ -123,19 +123,18 @@ public class PromoCodeValidationApiTests : IntegrationTestBase
         using var admin = await CreateAdminClientAsync(factory);
         await CreatePromoCodeAsync(admin, "ONETIME", maxUsageCount: 1);
 
-        // One active booking already holds the only usage of the code.
+        // One booking already holds the only usage of the code.
         using var owner = await CreateAuthenticatedClientAsync(factory, role: "Owner");
         var houseId = await CreateHouseAsync(owner);
-        var (bookingGuest, email) = await CreateAuthenticatedClientWithEmailAsync(factory, role: "Guest");
-        var bookingId = await BookingSeed.SeedBookingForUserAsync(
-            factory, houseId, email, "Pending",
-            checkIn: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(20),
-            checkOut: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(24));
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<OnlineBooking.Api.Data.AppDbContext>();
-        var booking = await db.Bookings.FirstAsync(b => b.Id == bookingId);
-        booking.PromoCode = "ONETIME";
-        await db.SaveChangesAsync();
+        var (bookingGuest, _) = await CreateAuthenticatedClientWithEmailAsync(factory, role: "Guest");
+        var booking = await bookingGuest.PostAsJsonAsync("/api/bookings", new
+        {
+            houseId,
+            checkIn = "2027-08-10",
+            checkOut = "2027-08-14",
+            promoCode = "ONETIME",
+        });
+        Assert.Equal(HttpStatusCode.Created, booking.StatusCode);
 
         using var otherGuest = await CreateAuthenticatedClientAsync(factory, role: "Guest");
         var response = await otherGuest.PostAsJsonAsync("/api/promo-codes/validate", new { code = "ONETIME" });
@@ -155,16 +154,15 @@ public class PromoCodeValidationApiTests : IntegrationTestBase
         // The first guest already used the code once.
         using var owner = await CreateAuthenticatedClientAsync(factory, role: "Owner");
         var houseId = await CreateHouseAsync(owner);
-        var (firstGuest, email) = await CreateAuthenticatedClientWithEmailAsync(factory, role: "Guest");
-        var bookingId = await BookingSeed.SeedBookingForUserAsync(
-            factory, houseId, email, "Pending",
-            checkIn: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(20),
-            checkOut: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(24));
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<OnlineBooking.Api.Data.AppDbContext>();
-        var booking = await db.Bookings.FirstAsync(b => b.Id == bookingId);
-        booking.PromoCode = "ONCEPERUSER";
-        await db.SaveChangesAsync();
+        var (firstGuest, _) = await CreateAuthenticatedClientWithEmailAsync(factory, role: "Guest");
+        var booking = await firstGuest.PostAsJsonAsync("/api/bookings", new
+        {
+            houseId,
+            checkIn = "2027-08-10",
+            checkOut = "2027-08-14",
+            promoCode = "ONCEPERUSER",
+        });
+        Assert.Equal(HttpStatusCode.Created, booking.StatusCode);
 
         var first = await firstGuest.PostAsJsonAsync("/api/promo-codes/validate", new { code = "ONCEPERUSER" });
         Assert.Equal(HttpStatusCode.BadRequest, first.StatusCode);
