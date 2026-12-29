@@ -228,6 +228,56 @@ public class HousesController : ControllerBase
     }
 
     /// <summary>
+    /// Searches houses by a free-text term. Houses whose name or description contains the
+    /// term (case-insensitive) are returned as house cards with the main information; the
+    /// filter parameters defined by the separate filter tasks (guests, dates, price) combine
+    /// with the search. Public: no authentication required. Results are paginated and
+    /// ordered deterministically, newest first.
+    /// </summary>
+    /// <param name="query">The search term and optional pagination parameters.</param>
+    /// <returns>A page of matching houses with pagination information.</returns>
+    /// <response code="200">The matching houses; empty when nothing matches.</response>
+    [HttpGet("search")]
+    [ProducesResponseType(typeof(PagedResponse<HouseResponse>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResponse<HouseResponse>>> Search([FromQuery] HouseSearchQuery query)
+    {
+        var (page, pageSize) = query.Normalize();
+
+        var houses = _db.Houses.AsQueryable();
+
+        // The free-text term is matched against the name and the description of every
+        // house, case-insensitively; houses without a match are not returned.
+        var term = query.Q?.Trim();
+        if (!string.IsNullOrEmpty(term))
+        {
+            var pattern = term.ToLowerInvariant();
+            houses = houses.Where(house =>
+                house.Name.ToLower().Contains(pattern) ||
+                house.Description.ToLower().Contains(pattern));
+        }
+
+        // Deterministic order (newest first, then by id) so pages stay consistent.
+        houses = houses
+            .OrderByDescending(house => house.CreatedAt)
+            .ThenByDescending(house => house.Id);
+
+        var totalItems = await houses.CountAsync();
+        var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
+
+        var matches = await houses
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        var primaryUrls = await GetPrimaryImageUrlsAsync(matches.Select(house => house.Id).ToList());
+
+        var items = matches
+            .Select(house => ToResponse(house, primaryUrls.GetValueOrDefault(house.Id)))
+            .ToList();
+        return Ok(new PagedResponse<HouseResponse>(items, page, pageSize, totalItems, totalPages));
+    }
+
+    /// <summary>
     /// Returns the details of a house by its id, including public information about the owner.
     /// Requests for non-existing houses return 404.
     /// </summary>
