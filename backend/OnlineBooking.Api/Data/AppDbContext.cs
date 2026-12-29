@@ -31,6 +31,9 @@ public class AppDbContext : DbContext
     /// <summary>Written reviews of houses left by guests after completed stays.</summary>
     public DbSet<HouseReview> HouseReviews => Set<HouseReview>();
 
+    /// <summary>Numerical ratings of houses left by guests after completed stays.</summary>
+    public DbSet<HouseRating> HouseRatings => Set<HouseRating>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -171,6 +174,32 @@ public class AppDbContext : DbContext
 
             // One review per booking: duplicates are prevented by the database itself.
             entity.HasIndex(review => review.BookingId).IsUnique().HasDatabaseName("IX_HouseReviews_Booking");
+        });
+
+        modelBuilder.Entity<HouseRating>(entity =>
+        {
+            entity.Property(rating => rating.Value);
+            entity.Property(rating => rating.CreatedAt);
+
+            // Ratings are removed together with their house and their booking; the author
+            // account is never deleted through a rating.
+            entity.HasOne(rating => rating.House)
+                .WithMany()
+                .HasForeignKey(rating => rating.HouseId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(rating => rating.Booking)
+                .WithMany()
+                .HasForeignKey(rating => rating.BookingId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(rating => rating.User)
+                .WithMany()
+                .HasForeignKey(rating => rating.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // One rating per booking: duplicates are prevented by the database itself.
+            entity.HasIndex(rating => rating.BookingId).IsUnique().HasDatabaseName("IX_HouseRatings_Booking");
         });
     }
 }
