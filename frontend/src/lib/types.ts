@@ -112,6 +112,28 @@ export interface Booking {
   cancelledBy: string | null;
 }
 
+/** The author of a review: only the display name is public. */
+export interface ReviewAuthor {
+  id: number;
+  name: string;
+}
+
+/** A written review of a house left by a guest after a completed stay. */
+export interface Review {
+  id: number;
+  houseId: number;
+  author: ReviewAuthor;
+  comment: string;
+  createdAt: string;
+}
+
+/** The overall rating of a house: the average of all ratings and how many there are. */
+export interface HouseRatingSummary {
+  houseId: number;
+  average: number;
+  ratingsCount: number;
+}
+
 /** The calculated cost of a stay, shown before a booking is submitted (CostPreviewResponse). */
 export interface CostPreview {
   checkIn: string;

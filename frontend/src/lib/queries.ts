@@ -2,14 +2,16 @@ import 'server-only';
 
 import { cache } from 'react';
 
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, settle } from '@/lib/api';
 import type {
   AvailabilityCalendar,
   Booking,
   House,
   HouseDetail,
   HouseImage,
+  HouseRatingSummary,
   Paged,
+  Review,
   SpecialPrice,
 } from '@/lib/types';
 
@@ -112,4 +114,34 @@ export async function getOwnerBookings(page: number, status?: string, houseId?: 
     params.set('houseId', String(houseId));
   }
   return api<Paged<Booking>>(`/api/bookings/owner?${params.toString()}`);
+}
+
+/** The reviews of a house, newest first (public). */
+export async function getHouseReviews(id: string) {
+  return api<Paged<Review>>(`${housePath(id)}/reviews?pageSize=100`);
+}
+
+/** The overall rating of a house: average and count (public). */
+export async function getHouseRating(id: string) {
+  return api<HouseRatingSummary>(`${housePath(id)}/rating`);
+}
+
+/**
+ * The latest completed stay of the signed-in user for a house, whose booking can carry a
+ * review; null when the user has none or is not signed in.
+ */
+export async function getReviewableBookingId(houseId: number): Promise<number | null> {
+  const result = await settle(api<Paged<Booking>>('/api/bookings?page=1&pageSize=100'));
+  if (!result.ok) {
+    return null;
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const completed = result.data.items
+    .filter((booking) => booking.house.id === houseId
+      && booking.status === 'Confirmed'
+      && booking.checkOut <= today)
+    .sort((a, b) => b.checkOut.localeCompare(a.checkOut));
+
+  return completed[0]?.id ?? null;
 }

@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { AvailabilityCalendar } from '@/components/booking/availability-calendar';
 import { BookingPanel } from '@/components/booking/booking-panel';
 import { HouseGallery } from '@/components/houses/house-gallery';
+import { HouseReviews } from '@/components/houses/house-reviews';
 import { HouseImage } from '@/components/shared/house-image';
 import { LocalDate } from '@/components/shared/local-date';
 import { MessageCard } from '@/components/shared/message-card';
@@ -15,7 +16,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { ErrorAlert } from '@/components/ui/alert';
 import { settle } from '@/lib/api';
-import { getAvailabilityCalendar, getHouse, getHouseImages } from '@/lib/queries';
+import {
+  getAvailabilityCalendar,
+  getHouse,
+  getHouseImages,
+  getHouseRating,
+  getHouseReviews,
+  getReviewableBookingId,
+} from '@/lib/queries';
 import { getCurrentUser } from '@/lib/session';
 import type { CalendarStatus } from '@/lib/types';
 
@@ -42,11 +50,14 @@ export default async function HousePage({ params }: PageProps<'/houses/[id]'>) {
     .toISOString()
     .slice(0, 10);
 
-  const [houseResult, imagesResult, calendarResult] = await Promise.all([
-    settle(getHouse(id)),
-    settle(getHouseImages(id)),
-    settle(getAvailabilityCalendar(id, todayIso, windowEnd)),
-  ]);
+  const [houseResult, imagesResult, calendarResult, reviewsResult, ratingResult] =
+    await Promise.all([
+      settle(getHouse(id)),
+      settle(getHouseImages(id)),
+      settle(getAvailabilityCalendar(id, todayIso, windowEnd)),
+      settle(getHouseReviews(id)),
+      settle(getHouseRating(id)),
+    ]);
   const user = await getCurrentUser();
 
   const backLink = (
@@ -74,6 +85,14 @@ export default async function HousePage({ params }: PageProps<'/houses/[id]'>) {
     for (const day of calendarResult.data.dates) {
       calendarDays[day.date] = day.status;
     }
+  }
+
+  // The review form appears for a signed-in guest with a completed stay of this house
+  // that has not been reviewed yet.
+  let reviewableBookingId: number | null = null;
+  if (user && reviewsResult.ok
+    && !reviewsResult.data.items.some((review) => review.author.id === user.id)) {
+    reviewableBookingId = await getReviewableBookingId(house.id);
   }
 
   return (
@@ -154,6 +173,15 @@ export default async function HousePage({ params }: PageProps<'/houses/[id]'>) {
           <CardTitle>Photos ({images.length})</CardTitle>
           <HouseGallery images={images} />
         </Card>
+      )}
+
+      {(reviewsResult.ok && ratingResult.ok) && (
+        <HouseReviews
+          houseId={house.id}
+          reviews={reviewsResult.data.items}
+          rating={ratingResult.data}
+          reviewableBookingId={reviewableBookingId}
+        />
       )}
 
       {backLink}
