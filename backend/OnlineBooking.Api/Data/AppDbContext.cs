@@ -37,6 +37,9 @@ public class AppDbContext : DbContext
     /// <summary>Houses saved by users as favorites.</summary>
     public DbSet<FavoriteHouse> FavoriteHouses => Set<FavoriteHouse>();
 
+    /// <summary>Promo codes managed by administrators and applied to bookings by guests.</summary>
+    public DbSet<PromoCode> PromoCodes => Set<PromoCode>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -46,7 +49,7 @@ public class AppDbContext : DbContext
             entity.ToTable("Users", table =>
             {
                 // The database itself only accepts known role values.
-                table.HasCheckConstraint("CK_Users_Role", "Role IN ('Guest', 'Owner')");
+                table.HasCheckConstraint("CK_Users_Role", "Role IN ('Guest', 'Owner', 'Admin')");
             });
 
             entity.Property(user => user.Name).IsRequired().HasMaxLength(100);
@@ -225,6 +228,29 @@ public class AppDbContext : DbContext
             entity.HasIndex(favorite => new { favorite.UserId, favorite.HouseId })
                 .IsUnique()
                 .HasDatabaseName("IX_FavoriteHouses_User_House");
+        });
+
+        modelBuilder.Entity<PromoCode>(entity =>
+        {
+            entity.ToTable("PromoCodes", table =>
+            {
+                // The database itself only accepts known discount types.
+                table.HasCheckConstraint("CK_PromoCodes_DiscountType", "DiscountType IN ('Fixed', 'Percentage')");
+            });
+
+            entity.Property(promoCode => promoCode.Code).IsRequired().HasMaxLength(50);
+            entity.Property(promoCode => promoCode.DiscountType).IsRequired().HasMaxLength(20);
+            entity.Property(promoCode => promoCode.DiscountValue).HasPrecision(18, 2);
+            entity.Property(promoCode => promoCode.ValidFrom);
+            entity.Property(promoCode => promoCode.ValidTo);
+            entity.Property(promoCode => promoCode.MaxUsageCount);
+            entity.Property(promoCode => promoCode.MaxUsagePerUser);
+            entity.Property(promoCode => promoCode.IsActive);
+            entity.Property(promoCode => promoCode.CreatedAt);
+            entity.Property(promoCode => promoCode.UpdatedAt);
+
+            // Code strings identify promo codes and must be unique.
+            entity.HasIndex(promoCode => promoCode.Code).IsUnique().HasDatabaseName("IX_PromoCodes_Code");
         });
     }
 }

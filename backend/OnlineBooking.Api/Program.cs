@@ -137,6 +137,7 @@ builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy(Policies.OwnerOnly, policy => policy.RequireRole(Roles.Owner));
     options.AddPolicy(Policies.GuestOnly, policy => policy.RequireRole(Roles.Guest));
+    options.AddPolicy(Policies.AdminOnly, policy => policy.RequireRole(Roles.Admin));
 });
 
 var app = builder.Build();

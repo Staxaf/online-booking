@@ -67,7 +67,7 @@ public class AppDbContextTests : IDisposable
     [Fact]
     public void Database_Check_Constraint_Rejects_Unknown_Role()
     {
-        _db.Users.Add(new AppUser { Name = "C", Email = "c@example.com", PasswordHash = "hash", Role = "Admin" });
+        _db.Users.Add(new AppUser { Name = "C", Email = "c@example.com", PasswordHash = "hash", Role = "Superowner" });
         Assert.Throws<DbUpdateException>(() => _db.SaveChanges());
     }
 

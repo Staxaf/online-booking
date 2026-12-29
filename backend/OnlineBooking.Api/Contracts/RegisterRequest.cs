@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using OnlineBooking.Api.Auth;
 using OnlineBooking.Api.Validation;
 
 namespace OnlineBooking.Api.Contracts;
@@ -26,7 +27,7 @@ public sealed class RegisterRequest
     [PasswordStrength]
     public string Password { get; set; } = string.Empty;
 
-    /// <summary>Requested role: "Guest" or "Owner" (case-insensitive). Defaults to "Guest" when omitted.</summary>
-    [ValidRole]
+    /// <summary>Requested role: "Guest" or "Owner" (case-insensitive). Defaults to "Guest" when omitted; administrator accounts are provisioned, not registered.</summary>
+    [ValidRole(Roles.Guest, Roles.Owner)]
     public string? Role { get; set; }
 }

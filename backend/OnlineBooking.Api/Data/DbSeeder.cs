@@ -43,7 +43,18 @@ public static class DbSeeder
             CreatedAt = now,
         };
 
-        db.Users.AddRange(owner, guest);
+        // Administrator accounts are provisioned, never registered; the demo database
+        // carries one so the promo code management API can be tried out.
+        var admin = new AppUser
+        {
+            Name = "Admin Demo",
+            Email = "admin@demo.com",
+            PasswordHash = passwordHash,
+            Role = Roles.Admin,
+            CreatedAt = now,
+        };
+
+        db.Users.AddRange(owner, guest, admin);
         // Save the accounts first so that the demo owner receives its database id
         // before the houses reference it.
         await db.SaveChangesAsync();
@@ -105,6 +116,31 @@ public static class DbSeeder
 
         await SeedSpecialPricesAsync(db, houses, now);
         await SeedImagesAsync(db, houses, storage, now);
+        await SeedPromoCodesAsync(db, now);
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Adds a demo promo code so the booking flow can show a discount on a fresh database.
+    /// </summary>
+    private static async Task SeedPromoCodesAsync(AppDbContext db, DateTime now)
+    {
+        var today = DateOnly.FromDateTime(now);
+
+        db.PromoCodes.Add(new PromoCode
+        {
+            Code = "WELCOME10",
+            DiscountType = PromoDiscountType.Percentage,
+            DiscountValue = 10m,
+            ValidFrom = today.AddDays(-7),
+            ValidTo = today.AddDays(180),
+            MaxUsageCount = 1000,
+            MaxUsagePerUser = 1,
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now,
+        });
+
         await db.SaveChangesAsync();
     }
 

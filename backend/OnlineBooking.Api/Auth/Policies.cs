@@ -8,4 +8,7 @@ public static class Policies
 
     /// <summary>Only accounts with the <see cref="Roles.Guest"/> role pass this policy.</summary>
     public const string GuestOnly = "GuestOnly";
+
+    /// <summary>Only accounts with the <see cref="Roles.Admin"/> role pass this policy.</summary>
+    public const string AdminOnly = "AdminOnly";
 }

@@ -4,15 +4,17 @@ using Xunit;
 namespace OnlineBooking.Tests.UnitTests;
 
 /// <summary>
-/// Unit tests for the role model (KAN-25).
+/// Unit tests for the role model (KAN-25), extended with the administrator role (KAN-95).
 /// </summary>
 public class RolesTests
 {
     [Theory]
     [InlineData(Roles.Guest)]
     [InlineData(Roles.Owner)]
+    [InlineData(Roles.Admin)]
     [InlineData("guest")]
     [InlineData("OWNER")]
+    [InlineData("admin")]
     public void Known_Roles_Are_Valid(string role)
     {
         Assert.True(Roles.IsValid(role));
@@ -21,8 +23,8 @@ public class RolesTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("Admin")]
     [InlineData("Superowner")]
+    [InlineData("Administrator")]
     public void Unknown_Roles_Are_Invalid(string? role)
     {
         Assert.False(Roles.IsValid(role));
@@ -32,13 +34,14 @@ public class RolesTests
     [InlineData("guest", Roles.Guest)]
     [InlineData("OWNER", Roles.Owner)]
     [InlineData("Owner", Roles.Owner)]
+    [InlineData("ADMIN", Roles.Admin)]
     public void Normalize_Returns_Canonical_Role(string input, string expected)
     {
         Assert.Equal(expected, Roles.Normalize(input));
     }
 
     [Theory]
-    [InlineData("admin")]
+    [InlineData("administrator")]
     [InlineData("")]
     [InlineData(null)]
     public void Normalize_Returns_Null_For_Unknown_Roles(string? input)
@@ -47,8 +50,14 @@ public class RolesTests
     }
 
     [Fact]
-    public void Allowed_Contains_Exactly_Guest_And_Owner()
+    public void Allowed_Contains_Exactly_Guest_Owner_And_Admin()
     {
-        Assert.Equal(new[] { Roles.Guest, Roles.Owner }, Roles.Allowed);
+        Assert.Equal(new[] { Roles.Guest, Roles.Owner, Roles.Admin }, Roles.Allowed);
+    }
+
+    [Fact]
+    public void Self_Registration_Never_Includes_Admin()
+    {
+        Assert.DoesNotContain(Roles.Admin, Roles.SelfRegistration);
     }
 }

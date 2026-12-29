@@ -12,8 +12,14 @@ public static class Roles
     /// <summary>An owner manages their own houses (create, edit, delete, pricing, photos).</summary>
     public const string Owner = "Owner";
 
+    /// <summary>An administrator manages platform-level entities such as promo codes.</summary>
+    public const string Admin = "Admin";
+
     /// <summary>All role values accepted by the API.</summary>
-    public static readonly string[] Allowed = { Guest, Owner };
+    public static readonly string[] Allowed = { Guest, Owner, Admin };
+
+    /// <summary>The roles a new account can register with; administrators are provisioned, not registered.</summary>
+    public static readonly string[] SelfRegistration = { Guest, Owner };
 
     /// <summary>Checks whether the given value is a known role (case-insensitive).</summary>
     public static bool IsValid(string? role) =>

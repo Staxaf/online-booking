@@ -53,7 +53,7 @@ namespace OnlineBooking.Api.Migrations
 
                     b.ToTable("Users", null, t =>
                         {
-                            t.HasCheckConstraint("CK_Users_Role", "Role IN ('Guest', 'Owner')");
+                            t.HasCheckConstraint("CK_Users_Role", "Role IN ('Guest', 'Owner', 'Admin')");
                         });
                 });
 
@@ -313,6 +313,59 @@ namespace OnlineBooking.Api.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("HouseReviews");
+                });
+
+            modelBuilder.Entity("OnlineBooking.Api.Models.PromoCode", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DiscountType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("DiscountValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MaxUsageCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("MaxUsagePerUser")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("ValidTo")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("IX_PromoCodes_Code");
+
+                    b.ToTable("PromoCodes", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PromoCodes_DiscountType", "DiscountType IN ('Fixed', 'Percentage')");
+                        });
                 });
 
             modelBuilder.Entity("OnlineBooking.Api.Models.SpecialPrice", b =>

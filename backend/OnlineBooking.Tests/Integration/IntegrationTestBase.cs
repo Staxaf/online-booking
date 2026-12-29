@@ -2,6 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using OnlineBooking.Api.Auth;
+using OnlineBooking.Api.Data;
+using OnlineBooking.Api.Models;
+using OnlineBooking.Api.Services;
 using Xunit;
 
 namespace OnlineBooking.Tests.Integration;
@@ -78,6 +83,34 @@ public abstract class IntegrationTestBase : IClassFixture<CustomWebApplicationFa
         Assert.False(string.IsNullOrWhiteSpace(token));
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return (client, email);
+    }
+
+    /// <summary>
+    /// Provisions an administrator account directly in the database (registration never
+    /// creates admins) and returns a logged-in client for the management endpoints.
+    /// </summary>
+    protected static async Task<HttpClient> CreateAdminClientAsync(CustomWebApplicationFactory factory)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var passwordHasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+
+        var email = $"admin-{Guid.NewGuid():N}@example.com";
+        db.Users.Add(new AppUser
+        {
+            Name = "Test Admin",
+            Email = email,
+            PasswordHash = passwordHasher.Hash("Password123!"),
+            Role = Roles.Admin,
+            CreatedAt = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync();
+
+        var client = factory.CreateClient();
+        var token = await LoginAndGetTokenAsync(client, email, "Password123!");
+        Assert.False(string.IsNullOrWhiteSpace(token));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
     }
 
     /// <summary>Creates a house through the API (the client must be an authenticated owner) and returns its id.</summary>
