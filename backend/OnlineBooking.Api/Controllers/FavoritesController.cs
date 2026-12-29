@@ -149,4 +149,37 @@ public class FavoritesController : ControllerBase
         var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
         return Ok(new PagedResponse<HouseResponse>(items, page, pageSize, totalItems, totalPages));
     }
+
+    /// <summary>
+    /// Removes a house from the favorites of the authenticated user. The favorite is
+    /// identified by the house id together with the authenticated user, so users can only
+    /// remove their own favorites; removing a house that is not in the list is rejected.
+    /// </summary>
+    /// <param name="houseId">Id of the house to remove from the favorites.</param>
+    /// <returns>No content on success.</returns>
+    /// <response code="204">The house was removed from the user's favorites.</response>
+    /// <response code="401">No valid authentication token was provided.</response>
+    /// <response code="404">The house is not in the user's favorites.</response>
+    [HttpDelete("{houseId:int}")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Remove(int houseId)
+    {
+        var userId = User.GetUserId();
+
+        var favorite = await _db.FavoriteHouses
+            .FirstOrDefaultAsync(favorite => favorite.UserId == userId && favorite.HouseId == houseId);
+        if (favorite is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain(
+                "This house is not in your favorites."));
+        }
+
+        _db.FavoriteHouses.Remove(favorite);
+        await _db.SaveChangesAsync();
+
+        return NoContent();
+    }
 }
