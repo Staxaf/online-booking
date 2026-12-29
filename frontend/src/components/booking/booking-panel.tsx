@@ -51,6 +51,21 @@ function formatNight(value: string): string {
   });
 }
 
+/**
+ * The discount an applied promo code grants on the given base total, mirroring the
+ * backend calculation: a fixed amount is capped at the total, a percentage is rounded to
+ * two decimals and capped at 100 percent, and the result never exceeds the total.
+ */
+function promoDiscount(baseTotal: number, promo: PromoCodeValidation): number {
+  if (promo.discountType === 'Fixed') {
+    return Math.min(promo.discountValue, baseTotal);
+  }
+
+  const percentage = Math.min(promo.discountValue, 100);
+  const discount = Math.round(((baseTotal * percentage) / 100) * 100) / 100;
+  return Math.min(discount, baseTotal);
+}
+
 export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
   const [checkIn, setCheckIn] = useState<string | null>(null);
   const [checkOut, setCheckOut] = useState<string | null>(null);
@@ -328,12 +343,42 @@ export function BookingPanel({ house, days, from, to }: BookingPanelProps) {
               ))}
             </ul>
 
-            <div className="flex items-center justify-between border-t pt-2 font-semibold">
-              <span>Total</span>
+            {/* The base total is always shown; with an applied promo code the discount line
+                and the discounted final total are added below it. All amounts update
+                immediately when the code is applied or removed and when the dates change. */}
+            <div className="flex items-center justify-between border-t pt-2 text-sm">
+              <span>Base total</span>
               <span>
-                {preview.total.toFixed(2)} {preview.currency}
+                {preview.baseTotal.toFixed(2)} {preview.currency}
               </span>
             </div>
+
+            {appliedPromo && (() => {
+              const discount = promoDiscount(preview.baseTotal, appliedPromo);
+              return (
+                <>
+                  <div className="flex items-center justify-between text-sm text-success">
+                    <span>Promo {appliedPromo.code}</span>
+                    <span>−{discount.toFixed(2)} {preview.currency}</span>
+                  </div>
+                  <div className="flex items-center justify-between border-t pt-2 font-semibold">
+                    <span>Final total</span>
+                    <span>
+                      {(preview.baseTotal - discount).toFixed(2)} {preview.currency}
+                    </span>
+                  </div>
+                </>
+              );
+            })()}
+
+            {!appliedPromo && (
+              <div className="flex items-center justify-between border-t pt-2 font-semibold">
+                <span>Total</span>
+                <span>
+                  {preview.total.toFixed(2)} {preview.currency}
+                </span>
+              </div>
+            )}
           </div>
         )}
 
