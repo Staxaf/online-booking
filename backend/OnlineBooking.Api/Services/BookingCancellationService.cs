@@ -43,7 +43,17 @@ public sealed class BookingCancellationService : IBookingCancellationService
 
         // One atomic save: the status changes to cancelled together with the cancellation
         // timestamp and the cancelling party, and the covered dates are released in the same
-        // operation (availability is derived from the statuses).
+        // operation (availability is derived from the statuses). A promo code usage the
+        // booking holds is released in the same save, so the code becomes usable again; the
+        // usage record itself is kept for statistics. The release is idempotent: only an
+        // open (unreleased) usage is touched, so repeated attempts never release twice.
+        var usage = await _db.PromoCodeUsages
+            .FirstOrDefaultAsync(usage => usage.BookingId == booking.Id && usage.ReleasedAt == null, cancellationToken);
+        if (usage is not null)
+        {
+            usage.ReleasedAt = DateTime.UtcNow;
+        }
+
         booking.Status = BookingStatus.Cancelled;
         booking.UpdatedAt = DateTime.UtcNow;
         booking.CancelledAt = booking.UpdatedAt;
