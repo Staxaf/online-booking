@@ -388,6 +388,36 @@ public class BookingsController : ControllerBase
                 "The dates of this booking are already taken by another confirmed booking."));
         }
 
+        // Between creation and confirmation the prices may have changed — the owner may have
+        // updated the base price or the special-date rates. The confirmation therefore
+        // recalculates the cost from the current prices and re-applies the stored promo code
+        // discount on top of the new base total, so the stored amount always matches the
+        // pricing rules. The update is saved together with the status change in one atomic
+        // operation, and the final amount is visible to both the guest and the owner.
+        var specialPrices = await _db.SpecialPrices
+            .Where(specialPrice => specialPrice.HouseId == booking.HouseId)
+            .ToListAsync();
+        var cost = _costCalculator.Calculate(booking.House, specialPrices, booking.CheckIn, booking.CheckOut);
+
+        PromoDiscount discount;
+        if (booking.PromoCodeId is int promoCodeId)
+        {
+            // The linked promo code keeps its reserved usage for this booking, so the
+            // discount is re-applied even if the code itself has since been deactivated.
+            var promoCode = await _db.PromoCodes.FindAsync(promoCodeId);
+            discount = promoCode is null
+                ? new PromoDiscount(cost.BaseTotal, 0m, cost.BaseTotal)
+                : _promoDiscountCalculator.Apply(cost.BaseTotal, promoCode);
+        }
+        else
+        {
+            discount = new PromoDiscount(cost.BaseTotal, 0m, cost.BaseTotal);
+        }
+
+        booking.BaseTotalPrice = discount.BaseTotal;
+        booking.DiscountAmount = discount.DiscountAmount;
+        booking.TotalPrice = discount.FinalTotal;
+
         var transition = await _bookingStatusService.TransitionAsync(booking, BookingStatus.Confirmed, userId!.Value);
         if (!transition.Success)
         {
