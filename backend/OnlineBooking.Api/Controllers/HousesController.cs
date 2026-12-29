@@ -19,11 +19,13 @@ public class HousesController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly IHouseDeletionGuard _deletionGuard;
+    private readonly IAvailabilityValidator _availabilityValidator;
 
-    public HousesController(AppDbContext db, IHouseDeletionGuard deletionGuard)
+    public HousesController(AppDbContext db, IHouseDeletionGuard deletionGuard, IAvailabilityValidator availabilityValidator)
     {
         _db = db;
         _deletionGuard = deletionGuard;
+        _availabilityValidator = availabilityValidator;
     }
 
     /// <summary>
@@ -231,15 +233,18 @@ public class HousesController : ControllerBase
     /// Searches houses by a free-text term. Houses whose name or description contains the
     /// term (case-insensitive) are returned as house cards with the main information; the
     /// guests filter narrows the results to houses whose capacity accommodates the requested
-    /// number of guests. Public: no authentication required. Results are paginated and
-    /// ordered deterministically, newest first.
+    /// number of guests, and the check-in/check-out filter keeps only houses that are free
+    /// for the whole period (the same overlap rules as booking creation). Public: no
+    /// authentication required. Results are paginated and ordered deterministically, newest
+    /// first.
     /// </summary>
-    /// <param name="query">The search term, the guests filter and optional pagination parameters.</param>
+    /// <param name="query">The search term, the guests and date filters, optional pagination.</param>
     /// <returns>A page of matching houses with pagination information.</returns>
     /// <response code="200">The matching houses; empty when nothing matches.</response>
-    /// <response code="400">The guests filter is not a positive whole number.</response>
+    /// <response code="400">A filter value is invalid.</response>
     [HttpGet("search")]
     [ProducesResponseType(typeof(PagedResponse<HouseResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<PagedResponse<HouseResponse>>> Search([FromQuery] HouseSearchQuery query)
     {
         // The guests filter is a positive whole number of people.
@@ -249,6 +254,36 @@ public class HousesController : ControllerBase
             {
                 ["guests"] = ["The number of guests must be a positive whole number."],
             }));
+        }
+
+        // The availability filter takes both ends of the period, and the period follows the
+        // same rules as booking creation: check-out after check-in, no past dates.
+        if (query.CheckIn is not null || query.CheckOut is not null)
+        {
+            if (query.CheckIn is null || query.CheckOut is null)
+            {
+                return BadRequest(ErrorResponseExtensions.Validation(new Dictionary<string, string[]>
+                {
+                    ["checkIn"] = ["Both checkIn and checkOut are required to filter by dates."],
+                }));
+            }
+
+            if (query.CheckIn >= query.CheckOut)
+            {
+                return BadRequest(ErrorResponseExtensions.Validation(new Dictionary<string, string[]>
+                {
+                    ["checkOut"] = ["Check-out must be after check-in; a stay covers at least one night."],
+                }));
+            }
+
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            if (query.CheckIn < today)
+            {
+                return BadRequest(ErrorResponseExtensions.Validation(new Dictionary<string, string[]>
+                {
+                    ["checkIn"] = ["Check-in must not be in the past; only future dates can be searched."],
+                }));
+            }
         }
 
         var (page, pageSize) = query.Normalize();
@@ -272,25 +307,68 @@ public class HousesController : ControllerBase
             houses = houses.Where(house => house.Capacity >= guests);
         }
 
+        // The availability filter reuses the shared booking period validation, so the
+        // results can never offer a house that booking creation would reject. Houses with
+        // pending or confirmed bookings covering a night of the period are excluded;
+        // cancelled bookings leave their dates free.
+        if (query.CheckIn is DateOnly filterCheckIn && query.CheckOut is DateOnly filterCheckOut)
+        {
+            var candidates = await houses.ToListAsync();
+            var available = new List<House>(candidates.Count);
+            foreach (var candidate in candidates)
+            {
+                var availability = await _availabilityValidator.ValidateAsync(
+                    candidate.Id, filterCheckIn, filterCheckOut);
+                if (availability.IsAvailable)
+                {
+                    available.Add(candidate);
+                }
+            }
+
+            var ordered = available
+                .OrderByDescending(house => house.CreatedAt)
+                .ThenByDescending(house => house.Id)
+                .ToList();
+
+            return Ok(await ToPagedResponseAsync(
+                ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList(),
+                page,
+                pageSize,
+                ordered.Count));
+        }
+
         // Deterministic order (newest first, then by id) so pages stay consistent.
         houses = houses
             .OrderByDescending(house => house.CreatedAt)
             .ThenByDescending(house => house.Id);
 
         var totalItems = await houses.CountAsync();
-        var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
 
         var matches = await houses
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync();
 
-        var primaryUrls = await GetPrimaryImageUrlsAsync(matches.Select(house => house.Id).ToList());
+        return Ok(await ToPagedResponseAsync(matches, page, pageSize, totalItems));
+    }
 
-        var items = matches
+    /// <summary>
+    /// Builds the paged response for a page of houses: pagination metadata plus the house
+    /// cards, with the primary images fetched in one query.
+    /// </summary>
+    private async Task<PagedResponse<HouseResponse>> ToPagedResponseAsync(
+        IReadOnlyList<House> houses,
+        int page,
+        int pageSize,
+        int totalItems)
+    {
+        var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
+        var primaryUrls = await GetPrimaryImageUrlsAsync(houses.Select(house => house.Id).ToList());
+
+        var items = houses
             .Select(house => ToResponse(house, primaryUrls.GetValueOrDefault(house.Id)))
             .ToList();
-        return Ok(new PagedResponse<HouseResponse>(items, page, pageSize, totalItems, totalPages));
+        return new PagedResponse<HouseResponse>(items, page, pageSize, totalItems, totalPages);
     }
 
     /// <summary>

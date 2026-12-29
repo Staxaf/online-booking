@@ -15,4 +15,10 @@ public class HouseSearchQuery : PaginationQuery
     /// capacity is at least this number are returned.
     /// </summary>
     public int? Guests { get; set; }
+
+    /// <summary>Optional check-in date of the availability filter; requires <see cref="CheckOut"/>.</summary>
+    public DateOnly? CheckIn { get; set; }
+
+    /// <summary>Optional check-out date of the availability filter; requires <see cref="CheckIn"/>.</summary>
+    public DateOnly? CheckOut { get; set; }
 }

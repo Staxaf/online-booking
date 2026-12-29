@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Xunit;
 
 namespace OnlineBooking.Tests.Integration;
@@ -55,7 +56,7 @@ public class HouseSearchGuestsFilterApiTests : IntegrationTestBase
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var body = await ReadJsonAsync(response);
-        Assert.NotNull(body.RootElement.GetProperty("errors").GetProperty("guests"));
+        Assert.NotEqual(JsonValueKind.Undefined, body.RootElement.GetProperty("errors").GetProperty("guests").ValueKind);
     }
 
     [Fact]

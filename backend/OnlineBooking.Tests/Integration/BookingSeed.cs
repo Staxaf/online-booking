@@ -73,4 +73,41 @@ internal static class BookingSeed
         await db.SaveChangesAsync();
         return house;
     }
+
+    /// <summary>
+    /// Adds a booking of an existing house directly to the database, for tests that need a
+    /// precise booking state on a house created through the API (filters, reviews).
+    /// </summary>
+    public static async Task SeedBookingForHouseAsync(
+        CustomWebApplicationFactory factory,
+        int houseId,
+        string status,
+        DateOnly checkIn,
+        DateOnly checkOut)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var guest = new AppUser
+        {
+            Name = $"Guest {Guid.NewGuid():N}",
+            Email = $"guest-{Guid.NewGuid():N}@example.com",
+            PasswordHash = "not-a-real-hash",
+            Role = Roles.Guest,
+            CreatedAt = DateTime.UtcNow,
+        };
+
+        db.Bookings.Add(new Booking
+        {
+            HouseId = houseId,
+            User = guest,
+            CheckIn = checkIn,
+            CheckOut = checkOut,
+            Status = status,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+        });
+
+        await db.SaveChangesAsync();
+    }
 }
