@@ -102,6 +102,9 @@ namespace OnlineBooking.Api.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("PromoCodeId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -118,6 +121,8 @@ namespace OnlineBooking.Api.Migrations
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PromoCodeId");
 
                     b.HasIndex("UserId");
 
@@ -409,6 +414,11 @@ namespace OnlineBooking.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("OnlineBooking.Api.Models.PromoCode", "PromoCodeRef")
+                        .WithMany()
+                        .HasForeignKey("PromoCodeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("OnlineBooking.Api.Models.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -416,6 +426,8 @@ namespace OnlineBooking.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("House");
+
+                    b.Navigation("PromoCodeRef");
 
                     b.Navigation("User");
                 });

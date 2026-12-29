@@ -22,19 +22,25 @@ public class BookingsController : ControllerBase
     private readonly ICostCalculator _costCalculator;
     private readonly IBookingStatusService _bookingStatusService;
     private readonly IBookingCancellationService _bookingCancellationService;
+    private readonly IPromoCodeValidator _promoCodeValidator;
+    private readonly IPromoDiscountCalculator _promoDiscountCalculator;
 
     public BookingsController(
         AppDbContext db,
         IAvailabilityValidator availabilityValidator,
         ICostCalculator costCalculator,
         IBookingStatusService bookingStatusService,
-        IBookingCancellationService bookingCancellationService)
+        IBookingCancellationService bookingCancellationService,
+        IPromoCodeValidator promoCodeValidator,
+        IPromoDiscountCalculator promoDiscountCalculator)
     {
         _db = db;
         _availabilityValidator = availabilityValidator;
         _costCalculator = costCalculator;
         _bookingStatusService = bookingStatusService;
         _bookingCancellationService = bookingCancellationService;
+        _promoCodeValidator = promoCodeValidator;
+        _promoDiscountCalculator = promoDiscountCalculator;
     }
 
     /// <summary>
@@ -42,7 +48,8 @@ public class BookingsController : ControllerBase
     /// defaults to a single guest; it is validated against the capacity of the house, the
     /// period is re-validated against the existing bookings of the house inside the same
     /// transaction that saves the booking, so two users can never book the same dates; the
-    /// total cost is calculated at the moment of creation, and the booking starts with the
+    /// total cost is calculated at the moment of creation, an optional promo code discounts
+    /// it through the shared validation and calculation, and the booking starts with the
     /// pending status.
     /// </summary>
     /// <remarks>
@@ -52,13 +59,14 @@ public class BookingsController : ControllerBase
     ///     {
     ///       "houseId": 1,
     ///       "checkIn": "2027-06-10",
-    ///       "checkOut": "2027-06-14"
+    ///       "checkOut": "2027-06-14",
+    ///       "promoCode": "SUMMER10"
     ///     }
     /// </remarks>
     /// <param name="request">Booking data; the number of guests defaults to 1 when omitted.</param>
     /// <returns>The created booking with the calculated total cost.</returns>
     /// <response code="201">The booking was created with the pending status.</response>
-    /// <response code="400">The payload is invalid (dates, guests) or the stay starts in the past.</response>
+    /// <response code="400">The payload is invalid (dates, guests), the stay starts in the past, or the promo code is invalid, expired or exhausted.</response>
     /// <response code="401">No valid authentication token was provided.</response>
     /// <response code="404">No house with the given id exists.</response>
     /// <response code="409">The selected period is not available; the conflicting dates are returned.</response>
@@ -132,7 +140,29 @@ public class BookingsController : ControllerBase
             .ToListAsync();
         var cost = _costCalculator.Calculate(house, specialPrices, request.CheckIn!.Value, request.CheckOut!.Value);
 
+        // The optional promo code is validated with the shared rules inside the same
+        // transaction: an invalid, expired or exhausted code rejects the request with its
+        // reason; a valid code discounts the calculated total through the shared discount
+        // calculation. Bookings without a code keep the undiscounted behavior.
+        Models.PromoCode? appliedPromoCode = null;
         var promoCode = string.IsNullOrWhiteSpace(request.PromoCode) ? null : request.PromoCode.Trim();
+        if (promoCode is not null)
+        {
+            var validation = await _promoCodeValidator.ValidateAsync(promoCode, userId);
+            if (!validation.IsValid)
+            {
+                return BadRequest(ErrorResponseExtensions.Validation(new Dictionary<string, string[]>
+                {
+                    ["promoCode"] = [validation.Message],
+                }));
+            }
+
+            appliedPromoCode = validation.PromoCode!;
+        }
+
+        var discount = appliedPromoCode is null
+            ? new PromoDiscount(cost.BaseTotal, 0m, cost.BaseTotal)
+            : _promoDiscountCalculator.Apply(cost.BaseTotal, appliedPromoCode);
 
         var booking = new Booking
         {
@@ -142,10 +172,11 @@ public class BookingsController : ControllerBase
             CheckOut = request.CheckOut!.Value,
             Guests = request.Guests ?? 1,
             Status = BookingStatus.Pending,
-            BaseTotalPrice = cost.BaseTotal,
-            DiscountAmount = 0m,
-            TotalPrice = cost.Total,
-            PromoCode = promoCode,
+            BaseTotalPrice = discount.BaseTotal,
+            DiscountAmount = discount.DiscountAmount,
+            TotalPrice = discount.FinalTotal,
+            PromoCode = appliedPromoCode?.Code ?? promoCode,
+            PromoCodeId = appliedPromoCode?.Id,
             Currency = cost.Currency,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow,

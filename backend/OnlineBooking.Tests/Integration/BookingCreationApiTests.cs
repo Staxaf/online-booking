@@ -96,22 +96,37 @@ public class BookingCreationApiTests : IntegrationTestBase
         var guest = await CreateAuthenticatedClientAsync(Factory, "Guest");
         var houseId = await CreateHouseAsync(await CreateAuthenticatedClientAsync(Factory, "Owner"));
 
+        // The code must exist and be usable: the creation flow validates it.
+        var admin = await CreateAdminClientAsync(Factory);
+        var code = await admin.PostAsJsonAsync("/api/promo-codes", new
+        {
+            code = "SAVE10",
+            discountType = "Percentage",
+            discountValue = 10m,
+            validFrom = "2026-01-01",
+            validTo = "2030-12-31",
+            maxUsageCount = 100,
+        });
+        Assert.Equal(HttpStatusCode.Created, code.StatusCode);
+
         var response = await guest.PostAsJsonAsync("/api/bookings", new
         {
             houseId,
             checkIn = Iso(Today.AddDays(10)),
             checkOut = Iso(Today.AddDays(12)),
             guests = 1,
-            promoCode = "  SAVE10  ",
+            promoCode = "  save10  ",
         });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var body = await ReadJsonAsync(response);
 
-        // The code is stored trimmed; the discount itself is computed by the promo code tasks.
+        // The code is stored canonical (trimmed, upper-cased) with its discount applied.
         Assert.Equal("SAVE10", body.RootElement.GetProperty("promoCode").GetString());
-        Assert.Equal(0m, body.RootElement.GetProperty("discountAmount").GetDecimal());
-        Assert.Equal(body.RootElement.GetProperty("baseTotalPrice").GetDecimal(), body.RootElement.GetProperty("totalPrice").GetDecimal());
+        var baseTotal = body.RootElement.GetProperty("baseTotalPrice").GetDecimal();
+        Assert.Equal(Math.Round(baseTotal * 0.10m, 2), body.RootElement.GetProperty("discountAmount").GetDecimal());
+        Assert.Equal(baseTotal - body.RootElement.GetProperty("discountAmount").GetDecimal(),
+            body.RootElement.GetProperty("totalPrice").GetDecimal());
     }
 
     [Fact]

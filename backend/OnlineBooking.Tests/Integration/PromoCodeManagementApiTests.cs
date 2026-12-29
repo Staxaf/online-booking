@@ -312,7 +312,17 @@ public class PromoCodeManagementApiTests : IntegrationTestBase
     {
         using var factory = new CustomWebApplicationFactory();
         using var admin = await CreateAdminClientAsync(factory);
-        var created = await ReadJsonAsync(await admin.PostAsJsonAsync("/api/promo-codes", ValidPayload()));
+        // A code whose validity window covers today, so a booking can be created with it.
+        var created = await ReadJsonAsync(await admin.PostAsJsonAsync("/api/promo-codes", new
+        {
+            code = "SUMMER10",
+            discountType = "Percentage",
+            discountValue = 10m,
+            validFrom = "2026-01-01",
+            validTo = "2030-12-31",
+            maxUsageCount = 500,
+            maxUsagePerUser = 1,
+        }));
         var id = created.RootElement.GetProperty("id").GetInt32();
 
         // A booking that was created with the code references it by its string.

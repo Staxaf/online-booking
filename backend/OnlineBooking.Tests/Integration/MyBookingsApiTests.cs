@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using System.Net.Http.Json;
 using Xunit;
 
@@ -149,7 +150,6 @@ public class MyBookingsApiTests : IntegrationTestBase
             checkIn = Iso(Today.AddDays(10)),
             checkOut = Iso(Today.AddDays(12)),
             guests = 2,
-            promoCode = "SUMMER",
         });
         Assert.Equal(HttpStatusCode.Created, create.StatusCode);
 
@@ -167,8 +167,8 @@ public class MyBookingsApiTests : IntegrationTestBase
         var guestInfo = item.GetProperty("guest");
         Assert.True(guestInfo.GetProperty("name").GetString()!.Length > 0);
 
-        // Promo code and discount fields are included when a code was used.
-        Assert.Equal("SUMMER", item.GetProperty("promoCode").GetString());
+        // Without a promo code the fields are present and empty.
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("promoCode").ValueKind);
         Assert.Equal(0m, item.GetProperty("discountAmount").GetDecimal());
     }
 

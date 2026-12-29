@@ -289,9 +289,10 @@ public class PromoCodesController : ControllerBase
             return NotFound(ErrorResponseExtensions.Plain("Promo code not found."));
         }
 
-        // Bookings keep the code string they were created with; a code that any booking
-        // references must be deactivated instead of deleted.
-        if (await _db.Bookings.AnyAsync(booking => booking.PromoCode == promoCode.Code))
+        // Bookings keep the code they were created with — by reference or by its string —
+        // so a code that any booking references must be deactivated instead of deleted.
+        if (await _db.Bookings.AnyAsync(booking =>
+                booking.PromoCodeId == promoCode.Id || booking.PromoCode == promoCode.Code))
         {
             return Conflict(ErrorResponseExtensions.Plain(
                 "The promo code is used by bookings and cannot be deleted; deactivate it instead."));

@@ -134,6 +134,14 @@ public class AppDbContext : DbContext
             entity.Property(booking => booking.DiscountAmount).HasPrecision(18, 2);
             entity.Property(booking => booking.TotalPrice).HasPrecision(18, 2);
             entity.Property(booking => booking.PromoCode).HasMaxLength(50);
+            entity.Property(booking => booking.PromoCodeId);
+
+            // A booking keeps the promo code it was created with; deleting a code that is
+            // referenced by bookings is rejected by the management API (and by the database).
+            entity.HasOne(booking => booking.PromoCodeRef)
+                .WithMany()
+                .HasForeignKey(booking => booking.PromoCodeId)
+                .OnDelete(DeleteBehavior.Restrict);
             entity.Property(booking => booking.Currency).IsRequired().HasMaxLength(3);
             entity.Property(booking => booking.CreatedAt);
             entity.Property(booking => booking.UpdatedAt);

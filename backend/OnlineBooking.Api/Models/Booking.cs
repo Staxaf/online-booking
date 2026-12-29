@@ -54,6 +54,12 @@ public class Booking
     [StringLength(50)]
     public string? PromoCode { get; set; }
 
+    /// <summary>The promo code record applied to the booking, if any.</summary>
+    public int? PromoCodeId { get; set; }
+
+    /// <summary>Navigation to the applied promo code record.</summary>
+    public PromoCode? PromoCodeRef { get; set; }
+
     /// <summary>Currency of the stored amounts (the currency of the house at booking time).</summary>
     [Required]
     [StringLength(3)]
