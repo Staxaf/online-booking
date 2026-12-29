@@ -21,4 +21,14 @@ public class HouseSearchQuery : PaginationQuery
 
     /// <summary>Optional check-out date of the availability filter; requires <see cref="CheckIn"/>.</summary>
     public DateOnly? CheckOut { get; set; }
+
+    /// <summary>
+    /// Optional minimum nightly base price of the search results (inclusive).
+    /// </summary>
+    public decimal? MinPrice { get; set; }
+
+    /// <summary>
+    /// Optional maximum nightly base price of the search results (inclusive).
+    /// </summary>
+    public decimal? MaxPrice { get; set; }
 }

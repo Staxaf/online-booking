@@ -233,10 +233,10 @@ public class HousesController : ControllerBase
     /// Searches houses by a free-text term. Houses whose name or description contains the
     /// term (case-insensitive) are returned as house cards with the main information; the
     /// guests filter narrows the results to houses whose capacity accommodates the requested
-    /// number of guests, and the check-in/check-out filter keeps only houses that are free
-    /// for the whole period (the same overlap rules as booking creation). Public: no
-    /// authentication required. Results are paginated and ordered deterministically, newest
-    /// first.
+    /// number of guests, the check-in/check-out filter keeps only houses that are free for
+    /// the whole period, and the price range filter compares the nightly base price
+    /// (inclusive on both ends). Public: no authentication required. Results are paginated
+    /// and ordered deterministically, newest first.
     /// </summary>
     /// <param name="query">The search term, the guests and date filters, optional pagination.</param>
     /// <returns>A page of matching houses with pagination information.</returns>
@@ -286,6 +286,24 @@ public class HousesController : ControllerBase
             }
         }
 
+        // The price range compares the nightly base price; both ends are inclusive and
+        // the boundaries must not cross.
+        if (query.MinPrice is < 0 || query.MaxPrice is < 0)
+        {
+            return BadRequest(ErrorResponseExtensions.Validation(new Dictionary<string, string[]>
+            {
+                ["minPrice"] = ["Prices must not be negative."],
+            }));
+        }
+
+        if (query.MinPrice is decimal min && query.MaxPrice is decimal max && min > max)
+        {
+            return BadRequest(ErrorResponseExtensions.Validation(new Dictionary<string, string[]>
+            {
+                ["minPrice"] = ["The minimum price must not be greater than the maximum price."],
+            }));
+        }
+
         var (page, pageSize) = query.Normalize();
 
         var houses = _db.Houses.AsQueryable();
@@ -305,6 +323,17 @@ public class HousesController : ControllerBase
         if (query.Guests is int guests)
         {
             houses = houses.Where(house => house.Capacity >= guests);
+        }
+
+        // Only houses whose nightly base price lies inside the requested range.
+        if (query.MinPrice is decimal lowerBound)
+        {
+            houses = houses.Where(house => house.BasePrice >= lowerBound);
+        }
+
+        if (query.MaxPrice is decimal upperBound)
+        {
+            houses = houses.Where(house => house.BasePrice <= upperBound);
         }
 
         // The availability filter reuses the shared booking period validation, so the
