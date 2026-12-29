@@ -1,28 +1,111 @@
 import { CatalogPager } from '@/components/houses/catalog-pager';
 import { HouseCard } from '@/components/houses/house-card';
+import { HouseSearchFiltersForm } from '@/components/houses/house-search-filters';
 import { EmptyState } from '@/components/shared/empty-state';
 import { Page } from '@/components/shared/page';
 import { PageHeader } from '@/components/shared/page-header';
 import { ErrorAlert } from '@/components/ui/alert';
 import { settle } from '@/lib/api';
-import { getHouses } from '@/lib/queries';
+import {
+  hasHouseFilters,
+  searchHouses,
+  type HouseSearchFilters,
+} from '@/lib/queries';
 
-// Public house catalog: the home page of the application. Every visitor sees the latest
-// houses with their cover photo, location, capacity and base price, ten per page.
+// Public house catalog: the home page of the application. Guests narrow the catalog with
+// the search field and the guests, dates and price filters instead of browsing every
+// house; results come from the house search API, ten per page.
 
-function parsePage(value: string | string[] | undefined) {
-  return typeof value === 'string' && /^[1-9]\d{0,5}$/.test(value) ? Number(value) : 1;
+type SearchParams = Record<string, string | string[] | undefined>;
+
+function readParam(params: SearchParams, key: string): string | undefined {
+  const value = params[key];
+  const text = typeof value === 'string' ? value.trim() : '';
+  return text.length > 0 ? text : undefined;
+}
+
+function readPositiveInt(params: SearchParams, key: string): number | undefined {
+  const text = readParam(params, key);
+  if (text === undefined) {
+    return undefined;
+  }
+  const value = Number(text);
+  return Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+function readPrice(params: SearchParams, key: string): number | undefined {
+  const text = readParam(params, key);
+  if (text === undefined) {
+    return undefined;
+  }
+  const value = Number(text);
+  return Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function readIsoDate(params: SearchParams, key: string): string | undefined {
+  const text = readParam(params, key);
+  return text !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : undefined;
+}
+
+function parsePage(params: SearchParams) {
+  const page = readPositiveInt(params, 'page');
+  return page ?? 1;
+}
+
+/** Reads the filters from the URL, dropping values that are not usable. */
+function parseFilters(params: SearchParams): HouseSearchFilters {
+  return {
+    q: readParam(params, 'q'),
+    guests: readPositiveInt(params, 'guests'),
+    checkIn: readIsoDate(params, 'checkIn'),
+    checkOut: readIsoDate(params, 'checkOut'),
+    minPrice: readPrice(params, 'minPrice'),
+    maxPrice: readPrice(params, 'maxPrice'),
+  };
+}
+
+/** Serializes the filters back into a query string (without the page parameter). */
+function serializeFilters(filters: HouseSearchFilters): string {
+  const params = new URLSearchParams();
+  if (filters.q) {
+    params.set('q', filters.q);
+  }
+  if (filters.guests) {
+    params.set('guests', String(filters.guests));
+  }
+  if (filters.checkIn) {
+    params.set('checkIn', filters.checkIn);
+  }
+  if (filters.checkOut) {
+    params.set('checkOut', filters.checkOut);
+  }
+  if (filters.minPrice !== undefined) {
+    params.set('minPrice', String(filters.minPrice));
+  }
+  if (filters.maxPrice !== undefined) {
+    params.set('maxPrice', String(filters.maxPrice));
+  }
+  return params.toString();
 }
 
 export default async function CatalogPage({ searchParams }: PageProps<'/'>) {
-  const page = parsePage((await searchParams).page);
-  const result = await settle(getHouses(page));
+  const params = await searchParams;
+  const page = parsePage(params);
+  const filters = parseFilters(params);
+  const filtering = hasHouseFilters(filters);
+
+  const result = await settle(searchHouses(filters, page));
 
   if (!result.ok) {
-    return <ErrorAlert>{result.error.message}</ErrorAlert>;
+    return (
+      <Page>
+        <PageHeader title="Houses" subtitle="Browse the catalog and find a house for your stay." />
+        <ErrorAlert>{result.error.message}</ErrorAlert>
+      </Page>
+    );
   }
 
-  const { items, totalPages } = result.data;
+  const { items, totalItems, totalPages } = result.data;
 
   return (
     <Page>
@@ -31,10 +114,18 @@ export default async function CatalogPage({ searchParams }: PageProps<'/'>) {
         subtitle="Browse the catalog and open a house to see details and prices for your dates."
       />
 
+      <HouseSearchFiltersForm filters={filters} />
+
+      <p className="text-sm text-muted-foreground" role="status">
+        {filtering
+          ? `${totalItems} ${totalItems === 1 ? 'house matches' : 'houses match'} your filters.`
+          : `${totalItems} ${totalItems === 1 ? 'house' : 'houses'} in the catalog.`}
+      </p>
+
       {items.length === 0 ? (
         <EmptyState>
-          {totalPages > 0
-            ? 'There are no houses on this page.'
+          {filtering
+            ? 'No houses match your filters. Try clearing them or widening the dates and price range.'
             : 'No houses have been listed yet. Owners can add the first one.'}
         </EmptyState>
       ) : (
@@ -46,7 +137,11 @@ export default async function CatalogPage({ searchParams }: PageProps<'/'>) {
       )}
 
       {(totalPages > 1 || page > 1) && (
-        <CatalogPager page={page} totalPages={totalPages} />
+        <CatalogPager
+          page={page}
+          totalPages={totalPages}
+          filterParams={serializeFilters(filters)}
+        />
       )}
     </Page>
   );

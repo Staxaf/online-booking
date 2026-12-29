@@ -29,6 +29,52 @@ export async function getHouses(page: number) {
   return api<Paged<House>>(`/api/houses?page=${page}&pageSize=${PAGE_SIZE}`);
 }
 
+/** The search filters of the catalog, mirroring the house search API parameters. */
+export interface HouseSearchFilters {
+  q?: string;
+  guests?: number;
+  checkIn?: string;
+  checkOut?: string;
+  minPrice?: number;
+  maxPrice?: number;
+}
+
+/** True when at least one filter is set. */
+export function hasHouseFilters(filters: HouseSearchFilters): boolean {
+  return Boolean(
+    filters.q ||
+      filters.guests ||
+      filters.checkIn ||
+      filters.checkOut ||
+      filters.minPrice !== undefined ||
+      filters.maxPrice !== undefined,
+  );
+}
+
+/** Searches houses by the given filters through the house search API. */
+export async function searchHouses(filters: HouseSearchFilters, page: number) {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+  if (filters.q) {
+    params.set('q', filters.q);
+  }
+  if (filters.guests) {
+    params.set('guests', String(filters.guests));
+  }
+  if (filters.checkIn) {
+    params.set('checkIn', filters.checkIn);
+  }
+  if (filters.checkOut) {
+    params.set('checkOut', filters.checkOut);
+  }
+  if (filters.minPrice !== undefined) {
+    params.set('minPrice', String(filters.minPrice));
+  }
+  if (filters.maxPrice !== undefined) {
+    params.set('maxPrice', String(filters.maxPrice));
+  }
+  return api<Paged<House>>(`/api/houses/search?${params.toString()}`);
+}
+
 export async function getMyHouses() {
   return api<House[]>('/api/houses/mine');
 }
