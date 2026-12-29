@@ -9,10 +9,11 @@ using OnlineBooking.Api.Models;
 namespace OnlineBooking.Api.Controllers;
 
 /// <summary>
-/// Endpoints for submitting numerical ratings of houses.
+/// Endpoints for submitting numerical ratings of houses and for reading the overall
+/// rating of a house.
 /// </summary>
 [ApiController]
-[Route("api/houses/{houseId:int}/ratings")]
+[Route("api/houses/{houseId:int}")]
 [Produces("application/json")]
 public class RatingsController : ControllerBase
 {
@@ -47,7 +48,7 @@ public class RatingsController : ControllerBase
     /// <response code="403">The booking belongs to another user.</response>
     /// <response code="404">No house with the given id exists, or the booking does not exist.</response>
     /// <response code="409">The stay is not completed, or the booking has already been rated.</response>
-    [HttpPost]
+    [HttpPost("ratings")]
     [Authorize]
     [ProducesResponseType(typeof(RatingSubmissionResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status400BadRequest)]
@@ -104,5 +105,40 @@ public class RatingsController : ControllerBase
             rating.HouseId,
             rating.Value,
             rating.CreatedAt));
+    }
+
+    /// <summary>
+    /// Returns the overall rating of a house: the average of all submitted ratings (rounded
+    /// to two decimals) together with the total number of ratings. Public: no authentication
+    /// required. Houses without ratings return an average of 0 and a count of 0.
+    /// </summary>
+    /// <param name="houseId">Id of the house.</param>
+    /// <returns>The average rating and the number of ratings of the house.</returns>
+    /// <response code="200">The rating information; zeros when the house has no ratings.</response>
+    /// <response code="404">No house with the given id exists.</response>
+    [HttpGet("rating")]
+    [ProducesResponseType(typeof(HouseRatingResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<HouseRatingResponse>> GetRating(int houseId)
+    {
+        var house = await _db.Houses.FindAsync(houseId);
+        if (house is null)
+        {
+            return NotFound(ErrorResponseExtensions.Plain("House not found."));
+        }
+
+        // The average is computed from the exact integer values, rounded to two decimals
+        // (half away from zero), so the reported rating never drifts from the submissions.
+        var values = await _db.HouseRatings
+            .Where(rating => rating.HouseId == houseId)
+            .Select(rating => rating.Value)
+            .ToListAsync();
+
+        var count = values.Count;
+        var average = count == 0
+            ? 0m
+            : Math.Round((decimal)values.Sum() / count, 2, MidpointRounding.AwayFromZero);
+
+        return Ok(new HouseRatingResponse(houseId, average, count));
     }
 }

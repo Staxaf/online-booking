@@ -25,3 +25,12 @@ public sealed record RatingSubmissionResponse(
     int HouseId,
     int Value,
     DateTime CreatedAt);
+
+/// <summary>
+/// The overall rating of a house: the average of all submitted ratings (rounded to two
+/// decimals) and how many ratings there are. Houses without ratings report zero.
+/// </summary>
+public sealed record HouseRatingResponse(
+    int HouseId,
+    decimal Average,
+    int RatingsCount);
