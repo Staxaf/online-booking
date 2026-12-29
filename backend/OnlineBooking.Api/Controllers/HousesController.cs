@@ -235,8 +235,8 @@ public class HousesController : ControllerBase
     /// guests filter narrows the results to houses whose capacity accommodates the requested
     /// number of guests, the check-in/check-out filter keeps only houses that are free for
     /// the whole period, and the price range filter compares the nightly base price
-    /// (inclusive on both ends). Public: no authentication required. Results are paginated
-    /// and ordered deterministically, newest first.
+    /// (inclusive on both ends). Results can be sorted by price (asc/desc) and are paginated
+    /// with a deterministic order. Public: no authentication required.
     /// </summary>
     /// <param name="query">The search term, the guests and date filters, optional pagination.</param>
     /// <returns>A page of matching houses with pagination information.</returns>
@@ -304,6 +304,25 @@ public class HousesController : ControllerBase
             }));
         }
 
+        // Sorting by price: the field must be "price" and the direction asc or desc; a
+        // direction without a sort field is meaningless and rejected. Sorting is applied
+        // before pagination, with the identifier as the stable tiebreaker for equal prices.
+        string? priceSortDirection = null;
+        if (!string.IsNullOrWhiteSpace(query.SortBy) || !string.IsNullOrWhiteSpace(query.SortDir))
+        {
+            var sortBy = query.SortBy?.Trim();
+            var sortDir = string.IsNullOrWhiteSpace(query.SortDir) ? "asc" : query.SortDir.Trim().ToLowerInvariant();
+
+            if (!string.Equals(sortBy, "price", StringComparison.OrdinalIgnoreCase)
+                || (sortDir != "asc" && sortDir != "desc"))
+            {
+                return BadRequest(ErrorResponseExtensions.Plain(
+                    "sortBy must be price, and sortDir must be asc or desc."));
+            }
+
+            priceSortDirection = sortDir;
+        }
+
         var (page, pageSize) = query.Normalize();
 
         var houses = _db.Houses.AsQueryable();
@@ -354,10 +373,12 @@ public class HousesController : ControllerBase
                 }
             }
 
-            var ordered = available
-                .OrderByDescending(house => house.CreatedAt)
-                .ThenByDescending(house => house.Id)
-                .ToList();
+            var ordered = (priceSortDirection switch
+            {
+                "asc" => available.OrderBy(house => house.BasePrice).ThenBy(house => house.Id),
+                "desc" => available.OrderByDescending(house => house.BasePrice).ThenByDescending(house => house.Id),
+                _ => available.OrderByDescending(house => house.CreatedAt).ThenByDescending(house => house.Id),
+            }).ToList();
 
             return Ok(await ToPagedResponseAsync(
                 ordered.Skip((page - 1) * pageSize).Take(pageSize).ToList(),
@@ -366,10 +387,16 @@ public class HousesController : ControllerBase
                 ordered.Count));
         }
 
-        // Deterministic order (newest first, then by id) so pages stay consistent.
-        houses = houses
-            .OrderByDescending(house => house.CreatedAt)
-            .ThenByDescending(house => house.Id);
+        // Deterministic order so pages stay consistent: by price when requested, otherwise
+        // newest first, always with the identifier as the tiebreaker. SQLite cannot order by
+        // decimal values, so the price is ordered through a double cast (safe for the
+        // two-decimal currency amounts the API accepts).
+        houses = priceSortDirection switch
+        {
+            "asc" => houses.OrderBy(house => (double)house.BasePrice).ThenBy(house => house.Id),
+            "desc" => houses.OrderByDescending(house => (double)house.BasePrice).ThenByDescending(house => house.Id),
+            _ => houses.OrderByDescending(house => house.CreatedAt).ThenByDescending(house => house.Id),
+        };
 
         var totalItems = await houses.CountAsync();
 

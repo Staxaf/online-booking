@@ -31,4 +31,10 @@ public class HouseSearchQuery : PaginationQuery
     /// Optional maximum nightly base price of the search results (inclusive).
     /// </summary>
     public decimal? MaxPrice { get; set; }
+
+    /// <summary>Optional sorting field; the supported value is <c>price</c>.</summary>
+    public string? SortBy { get; set; }
+
+    /// <summary>Sorting direction: <c>asc</c> (default when sorting) or <c>desc</c>.</summary>
+    public string? SortDir { get; set; }
 }
