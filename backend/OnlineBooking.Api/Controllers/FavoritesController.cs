@@ -91,4 +91,62 @@ public class FavoritesController : ControllerBase
             favorite.HouseId,
             favorite.CreatedAt));
     }
+
+    /// <summary>
+    /// Returns the favorite houses of the authenticated user, most recently saved first,
+    /// as house cards with the main information (name, description, capacity, base price
+    /// and cover image). Supports pagination; a user without favorites gets an empty list.
+    /// </summary>
+    /// <param name="query">Optional pagination parameters.</param>
+    /// <returns>A page of the user's favorite houses with pagination information.</returns>
+    /// <response code="200">The favorite houses of the authenticated user; empty when there are none.</response>
+    /// <response code="401">No valid authentication token was provided.</response>
+    [HttpGet]
+    [Authorize]
+    [ProducesResponseType(typeof(PagedResponse<HouseResponse>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ErrorResponse), StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<PagedResponse<HouseResponse>>> GetMine([FromQuery] PaginationQuery query)
+    {
+        var userId = User.GetUserId();
+        var (page, pageSize) = query.Normalize();
+
+        // Only the authenticated user's own favorites, most recently saved first, with a
+        // deterministic tiebreaker so pages stay consistent.
+        var favorites = _db.FavoriteHouses
+            .Where(favorite => favorite.UserId == userId)
+            .OrderByDescending(favorite => favorite.CreatedAt)
+            .ThenByDescending(favorite => favorite.Id);
+
+        var totalItems = await favorites.CountAsync();
+
+        var pageFavorites = await favorites
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(favorite => favorite.House)
+            .ToListAsync();
+
+        // One extra query covers every house of the page instead of a query per house.
+        var houseIds = pageFavorites.Select(house => house.Id).ToList();
+        var primaryUrls = await _db.HouseImages
+            .Where(image => image.IsPrimary && houseIds.Contains(image.HouseId))
+            .ToDictionaryAsync(image => image.HouseId, image => image.Url);
+
+        var items = pageFavorites
+            .Select(house => new HouseResponse(
+                house.Id,
+                house.Name,
+                house.Description,
+                house.Location,
+                house.Capacity,
+                house.BasePrice,
+                house.Currency,
+                primaryUrls.GetValueOrDefault(house.Id),
+                house.OwnerId,
+                house.CreatedAt,
+                house.UpdatedAt))
+            .ToList();
+
+        var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
+        return Ok(new PagedResponse<HouseResponse>(items, page, pageSize, totalItems, totalPages));
+    }
 }
